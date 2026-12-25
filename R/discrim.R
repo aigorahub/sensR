@@ -117,8 +117,10 @@ discrim <-
   ## Fill in estimates:
   obj <- rescale(pc = mu, method = method, double=double)
   table[,1] <- unlist(obj$coefficients)
-  pc.hat <- table[1,1]
+  table["pc", 1] <- mu
   ## Fill in standard errors:
+  if(mu > 0 && mu < 1)
+    table["pc", 2] <- se.mu
   if(mu < 1 && mu > Pguess) {
     obj <- rescale(pc = mu, std.err = se.mu, method = method, double=double)
     table[,2] <- unlist(obj$std.err)
@@ -127,7 +129,7 @@ discrim <-
   if(stat == "exact") {
     p.value <-
       if(test == "difference")
-        1 - pbinom(q = x - 1, size = n, prob = pc0)
+        pbinom(q = x - 1, size = n, prob = pc0, lower.tail = FALSE)
       else
         pbinom(q = x, size = n, prob = pc0)
     ci <- c(binom.test(x = x, n = n, alternative = "two.sided",
@@ -135,27 +137,25 @@ discrim <-
   }
   if(stat == "likelihood") {
     prof <- profBinom(x, n, nProf = 100)
-    ci <- c(confint(prof, level = conf.level))
-    logLikMax <- dbinom(x, n, pc.hat, log = TRUE)
+    ci <- c(confint.profBinom(prof, level = conf.level))
+    logLikMax <- attr(prof, "logLik")
     logLikNull <- dbinom(x, n, pc0, log = TRUE)
-    Stat <- sign(table[1,1] - pc0) *
-      sqrt(2 * (logLikMax - logLikNull))
-### Note: Stat can get negative here.
+    Stat <- sign(mu - pc0) * sqrt(2 * max(0, logLikMax - logLikNull))
     p.value <-
       if(test == "difference") pnorm(Stat, lower.tail = FALSE)
       else pnorm(Stat)
   }
   if(stat == "Wald") {
-    Stat <- (pc.hat - pc0) / sqrt(pc.hat*(1 - pc.hat)/n)
+    Stat <- if(mu == pc0) 0 else (mu - pc0) / se.mu
     p.value <-
       if(test == "difference") pnorm(Stat, lower.tail = FALSE)
       else pnorm(Stat)
     a <- (1 - conf.level)/2
-    ci <- mu + se.mu * qnorm(c(a, 1 - a))
+    ci <- if (conf.level == 1) c(0, 1) else mu + se.mu * qnorm(c(a, 1 - a))
   }
   if(stat == "score") {
     ci <- prop.test(x = x, n = n, alternative = "two.sided",
-                    conf.level = conf.level)$conf.int
+                    conf.level = conf.level, correct = FALSE)$conf.int
     ## prop.test needs p in (0, 1):
     PC0 <- delimit(x=pc0, lower=0+1e-8, upper=1-1e-8)
     if(test == "difference")
@@ -174,6 +174,7 @@ discrim <-
     intervals <- rescale(pc = ci, method = method, double = double)$coefficients
     table[,3] <- unlist(intervals[1,])
     table[,4] <- unlist(intervals[2,])
+    table["pc", 3:4] <- ci
   }
   res <- list(coefficients = table, p.value = p.value, call = call,
               test = test, method = method, statistic = stat,
@@ -215,7 +216,7 @@ function (success, total,
     ## Compute p-value:
     p.value <-
         if(type == "difference")
-            1 - pbinom(x - 1, n, pd0 + p * (1 - pd0))
+            pbinom(x - 1, n, pd0 + p * (1 - pd0), lower.tail = FALSE)
         else
             pbinom(x, n, pd0 + p * (1 - pd0))
     if(x/n > p) {
@@ -285,7 +286,6 @@ print.anota <-
   coef <- x$coef; se <- x$se; p.value <- x$p.value
   p <- 1-alpha/2
   lower <- coef - qnorm(p) * se
-  lower <- ifelse(lower <= 0, 0, lower)
   upper <- coef + qnorm(p) * se
   mat <- c(coef, se, lower, upper, p.value)
   table <- matrix(mat, nrow = length(coef))
@@ -324,12 +324,12 @@ print.discrim <-
                        method=x$method, double=x$double))
   cat(paste("\nResult of", x$test, "test:\n"))
   if(x$statistic == "Wald")
-    cat(paste("Wald statistic = ", format(x$stat.value, digits),
+    cat(paste("Wald statistic = ", format(x$stat.value, digits = digits),
               ", p-value: ", format.pval(x$p.value, digits=4), "\n",
   sep=""))
   if(x$statistic == "likelihood")
     cat(paste("Likelihood Root statistic = ",
-              format(x$stat.value, digits),
+              format(x$stat.value, digits = digits),
               ", p-value: ", format.pval(x$p.value, digits=4), "\n",
   sep=""))
   if(x$statistic == "exact")
@@ -337,7 +337,7 @@ print.discrim <-
               "p-value =", format.pval(x$p.value, digits=4), "\n"))
   if(x$statistic == "score")
     cat(paste("Pearson X-square statistic = ",
-              format(x$stat.value, digits), ", df = ", x$df,
+              format(x$stat.value, digits = digits), ", df = ", x$df,
               ", p-value: ", format.pval(x$p.value, digits=4), "\n",
   sep = ""))
   cat("Alternative hypothesis: ")
@@ -345,8 +345,7 @@ print.discrim <-
             ifelse(x$test == "difference", "greater", "less"),
             "than", format(null.value, digits=digits), "\n\n"))
   if(any(is.na(x$coefficients[, 2])))
-      cat("Standard errors are not estimable due to an observed proportion either\n",
-          "at or below guessing level or at 100%. Everything else is still valid.\n\n", sep="")
+      cat("Some standard errors are unavailable at or below guessing level or at 100%.\n\n")
   invisible(x)
 }
 
@@ -462,7 +461,7 @@ confint.anota <-
 {
   ## Using confint.glm from MASS:
   ci <- confint(object$res, level = level)
-  rownames(ci) <- c("threshold", "d.prime")
+  rownames(ci) <- c("z_H", "d.prime")
   ci[2,] <- rev(-ci[2,])
   return(ci)
 }
@@ -474,11 +473,13 @@ confint.discrim <-
   if(level == object$conf.level)
     obj <- object$coefficients[, 3:4]
   else {
-    call <- update(object, conf.level = level, evaluate = FALSE)
-    obj <- eval.parent(call)$coefficients[, 3:4]
+    fit <- discrim(object$data[[1L]], object$data[[2L]], conf.level = level,
+                   method = object$method, double = object$double,
+                   statistic = object$statistic)
+    obj <- fit$coefficients[, 3:4]
   }
   attr(obj, "method") <- object$method
-  attr(obj, "conf.level") <- object$conf.level
+  attr(obj, "conf.level") <- level
   attr(obj, "statistic") <- object$statistic
   return(obj)
 }
@@ -547,21 +548,29 @@ profBinom <- function(success, total, nProf = 100, ...)
     prof <- data.frame(pSeq = pSeq, Lroot=Lroot)
     attr(prof, "logLik") <- logLik
     attr(prof, "pHat") <- pHat ## MLE
+    attr(prof, "counts") <- c(x, n)
     class(prof) <- c("profBinom", "data.frame")
     prof
 }
 
 confint.profBinom <- function(object, parm, level=0.95, ...) {
-    a <- (1-level)/2
-    a <- c(a, 1-a)
-    cutoff <- qnorm(a)
-    sp <- with(object, spline(plogis(pSeq), Lroot))
-    ci <- array(0, dim=c(1,2))
-    ci[] <- approx(sp$y, sp$x, xout = cutoff)$y
-    ci <- qlogis(ci)
+    stopifnot(length(level) == 1L, level >= 0, level <= 1)
     pHat <- attr(object, "pHat")
-    if(pHat == 0) ci[1] <- 0
-    if(pHat == 1) ci[2] <- 1
+    counts <- attr(object, "counts")
+    ci <- matrix(c(0, 1), nrow = 1L)
+    if(level == 0) {
+        ci[] <- pHat
+    } else if(level < 1) {
+        max.ll <- attr(object, "logLik")
+        cutoff <- qchisq(level, df = 1)
+        deviance.root <- function(p) {
+            2 * (max.ll - dbinom(counts[1L], counts[2L], p, log = TRUE)) - cutoff
+        }
+        if(pHat > 0)
+            ci[1L] <- uniroot(deviance.root, c(0, pHat), tol = .Machine$double.eps)$root
+        if(pHat < 1)
+            ci[2L] <- uniroot(deviance.root, c(pHat, 1), tol = .Machine$double.eps)$root
+    }
     rownames(ci) <- "p"
     colnames(ci) <- c("lower", "upper")
     attr(ci, "level") <- level

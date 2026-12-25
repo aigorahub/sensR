@@ -19,10 +19,10 @@ bbc
 
 sb <- summary(betabin(X, corr = TRUE, method = "twoAFC"))
 b <- as.vector(coef(sb)[, 1])
-b.expected <- c(0, 1, .5, 0, 0)
+b.expected <- c(0, 0, .5, 0, 0)
 stopifnot(isTRUE(
     all.equal(b, b.expected, tol=1e-4)
-    ))
+    ), sb$LR.OD == 0)
 
 ## summary(betabin(X, corr = FALSE, pGuess = 1/3,
 ##                 method = "alpha-beta"))
@@ -71,7 +71,7 @@ x <- c(0,0,1,1, 2,2, 3,3,3,3,3,3)
 (X6 <- cbind(x, 4))
 sum(x)/(12*4) # 5
 summary(betabin(X6, method = "triangle"))
-summary(betabin(X6, cor = 0, method = "triangle"))
+print(summary(betabin(X6, cor = 0, method = "triangle")), digits = 3)
 ## summary(betabin(X6, pGuess=1/3, method = "a"))
 ## summary(betabin(X6, cor = 0, pGuess=1/3, method = "a"))
 ## Correspond to the estimates in Brockhoff(2003)
@@ -81,7 +81,7 @@ x <- c(0,0,1,1, 2,2,2,2, 3,3,4,4)
 (X7 <- cbind(x, 4))
 sum(x)/(12*4) # 5
 summary(betabin(X7, method = "triangle"))
-summary(betabin(X7, cor = 0, method = "triangle"))
+print(summary(betabin(X7, cor = 0, method = "triangle")), digits = 2)
 ## summary(betabin(X7, pGuess=1/3, method = "a"))
 ## summary(betabin(X7, cor = 0, pGuess=1/3, method = "a"))
 ## The uncorrected estimates correspond to those in Brockhoff(2003),
@@ -105,7 +105,7 @@ x <- c(0,0,0,1,1, 2,2, 3,3,4,4,4)
 (X9 <- cbind(x, 4))
 sum(x)/(12*4) # 5
 summary(betabin(X9, method = "triangle"))
-summary(betabin(X9, cor = 0, method = "triangle"))
+print(summary(betabin(X9, cor = 0, method = "triangle")), digits = 3)
 ## summary(betabin(X9, pGuess=1/3, method = "a"))
 ## summary(betabin(X9, cor = 0, pGuess=1/3, method = "a"))
 ## The uncorrected estimates correspond to those in Brockhoff(2003),
@@ -121,7 +121,7 @@ summary(bbc <- betabin(X))
 ## Moment estimates: (mu, gamma) = (0.667, 0.700) (Bi, 2006)
 ## These ML estimates correspond to the ML
 ## estimates reported by Bi.
-bbc$vcov
+round(bbc$vcov, 7)
 ## The variance covariance matrix differs from the one reported by Bi,
 ## however.
 

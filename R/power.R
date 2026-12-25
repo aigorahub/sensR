@@ -42,16 +42,16 @@ pdPwr <-
   ## Get pc from pdA and pGuess:
   if(missing(pcA))  pcA <- pd2pc(pdA, pGuess)
   ## Get critical value in one-tailed binomial test:
-  crit <- if(is.null(crit))
+  if(is.null(crit))
+    crit <-
     findcr(sample.size=ss, alpha=alpha, p0=pGuess, pd0=pd0,
            test=test)
   ## compute power of the test from critical value:
   if(test == "difference") {
     crit <- delimit(crit, lower = 1, upper = ss + 1)
-    power <- 1 - pbinom(q=crit - 1, size=ss, prob=pcA)
+    power <- pbinom(q=crit - 1, size=ss, prob=pcA, lower.tail=FALSE)
   }
   else if(test == "similarity") {
-    crit <- delimit(crit, lower = 0, upper = ss)
     power <- pbinom(q = crit, size = ss, prob = pcA)
   }
   else ## should never happen

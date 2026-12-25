@@ -40,9 +40,6 @@ dod <-
     logLik <- fit$logLik
     d.prime <- fit$d.prime
     ## Compute standard errors:
-    if(d.prime < 0.01 && ctrl$get.vcov && ctrl$do.warn) {
-        warning("d.prime < 0.01: standard errors are unavailable")
-    }
     std.err <- rep(NA_real_, nlev)
     if(!is.null(fit$vcov) && all(is.finite(fit$vcov)))
         std.err <- sqrt(diag(fit$vcov))
@@ -104,20 +101,23 @@ dod <-
             }
         } else if(stat == "Pearson") {
             ## Pearson equivalent of LR test:
-            freq <- par2prob_dod(tau=fit$tau, d.prime=d.prime) * rowSums(.data)
-            ## Probabilities and frequencies under the null model (d.prime0):
-            freq0 <- par2prob_dod(tau=fit0$tau, d.prime=fit0$d.prime) *
-                rowSums(.data)
-### FIXME: Check that this is the right test statistic (or should 'freq' be in the
-### denominator?)
-            X2 <- sum((freq - freq0)^2 / freq0)
-            res$stat.value <- unname(sign(d.prime - d.prime0) * sqrt(X2))
-            res$p.value <- unname(normalPvalue(res$stat.value, alternative=alt))
+            freq <- par2prob_dod_internal(fit$tau, d.prime) * rowSums(.data)
+            freq0 <- par2prob_dod_internal(fit0$tau, d.prime0) * rowSums(.data)
+            X2 <- dod_pearson(freq, freq0)
+            direction <- sign(d.prime - d.prime0)
+            res$stat.value <- if(direction == 0) 0 else unname(direction * sqrt(X2))
+            res$p.value <- unname(normPval(res$stat.value, alternative=alt))
         }
     } else stop("'statistic' not recognized")
     ## Return:
     class(res) <- "dod"
     res
+}
+
+dod_pearson <- function(freq, freq0) {
+    difference <- freq - freq0
+    nonzero <- difference != 0
+    sum(difference[nonzero]^2 / freq0[nonzero])
 }
 
 dod_fit <-
@@ -183,39 +183,88 @@ dod_fit <-
         }
         res$start <- setNames(start, par.names)
         npar <- length(start) ## Perhaps not needed
-        ## Optimization:
-        res$optRes <- nlminb(res$start, objfun, lower=0, control=control$optCtrl)
-        par <- as.vector(res$optRes$par)
-        ## Convergence tests:
-        start.value <- objfun(res$start)
-        if(all(par > 1e-2) && control$get.grad){
-            g <- grad(objfun,  x=par)
-            res$gradient <- setNames(g, par.names)
-            if(!all(is.finite(g)) && control$do.warn) {
-                warning("Cannot assess convergence: non-finite gradient")
+        ## Optimize thresholds as positive increments. Keep the fitted
+        ## thresholds and covariance on the original scale.
+        nt <- if(case == "23") 0L else nlev - 1L
+        threshold <- seq_len(nt)
+        initial <- start
+        initial[threshold] <- diff(c(0, start[threshold]))
+        decode <- function(parameters) {
+            parameters[threshold] <- cumsum(parameters[threshold])
+            parameters
+        }
+        limits <- numeric(length(initial))
+        limits[threshold] <- 1e-8
+        opt.control <- control$optCtrl
+        if(is.null(opt.control$rel.tol)) opt.control$rel.tol <- 1e-13
+        if(is.null(opt.control$sing.tol)) opt.control$sing.tol <- 1e-13
+        raw.gradient <- function(parameters) {
+            thresholds <- if(case == "23") tau else parameters[threshold]
+            dp <- if(case == "22") d.prime else parameters[length(parameters)]
+            gradient <- dod_grad_internal(thresholds, dp, same, diff)
+            if(case == "21") gradient
+            else if(case == "22") gradient[threshold]
+            else gradient[length(gradient)]
+        }
+        increment.gradient <- function(parameters) {
+            gradient <- raw.gradient(decode(parameters))
+            gradient[threshold] <- rev(cumsum(rev(gradient[threshold])))
+            gradient
+        }
+        res$optRes <- nlminb(initial, function(parameters) objfun(decode(parameters)),
+                             gradient=increment.gradient, lower=limits,
+                             control=opt.control)
+        increments <- res$optRes$par
+        par <- decode(increments)
+        res$optRes$par <- setNames(par, par.names)
+        ## Assess stationarity in the coordinates used by the optimizer.
+        margin <- increments - limits
+        active <- margin <= 64 * .Machine$double.eps * pmax(1, abs(increments))
+        if(control$get.grad) {
+            res$gradient <- setNames(raw.gradient(par), par.names)
+            g <- increment.gradient(increments)
+            g[active] <- pmin(g[active], 0)
+            if(!all(is.finite(g))) {
+                if(control$do.warn)
+                    warning("Cannot assess convergence: non-finite gradient")
+            } else if(max(abs(g)) > control$grad.tol && control$do.warn) {
+                warning("Estimation failed with max(gradient) = ",
+                        format(max(abs(g)), digits=2), " (grad.tol = ",
+                        format(control$grad.tol, digits=2), ")")
+            }
+        }
+        if(control$get.vcov) {
+            dn <- list(par.names, par.names)
+            res$vcov <- matrix(NA_real_, npar, npar, dimnames=dn)
+            step <- .Machine$double.eps^(1/3) * pmax(1, abs(increments))
+            unidentified <- case != "22" && margin[npar] <= step[npar]
+            if(any(active) || unidentified) {
+                if(control$do.warn)
+                    warning("Covariance unavailable at a parameter boundary")
             } else {
-                if(max(abs(g)) > control$grad.tol && control$do.warn)
-                    warning("Estimation failed with max(gradient) = ",
-                            format(max(abs(g)), digits=2), " (grad.tol = ",
-                            format(control$grad.tol, digits=2), ")")
-                if(control$get.vcov) {
-                    ## Hessian and vcov:
-                    h <- res$vcov <- array(NA_real_, dim=c(npar, npar),
-                                      dimnames=list(par.names, par.names))
-                    h <- try(hessian(objfun, x=par), silent=TRUE)
-                    if((inherits(h, "try-error") || !all(is.finite(h)))
-                       && control$do.warn) {
-                        warning("unable to compute Hessian")
-                    } else {
-                        ch <- try(chol(h), silent=TRUE)
-                        if(inherits(ch, "try-error") && control$do.warn) {
-                            warning("Model is ill-defined and may not have converged")
-                        } else {
-                            res$vcov[] <- chol2inv(ch)
-                        }
-                        dimnames(h) <- list(par.names, par.names)
-                        res$Hessian <- h
-                    }
+                ## Perturb increments without closing a category. The
+                ## cumulative-sum Jacobian puts covariance back on the
+                ## threshold scale reported by the fit.
+                step <- pmin(step, margin / 4)
+                h <- vapply(seq_len(npar), function(i) {
+                    plus <- minus <- increments
+                    plus[i] <- plus[i] + step[i]
+                    minus[i] <- minus[i] - step[i]
+                    (increment.gradient(plus) - increment.gradient(minus)) / (2 * step[i])
+                }, numeric(npar))
+                h <- matrix(h, npar, npar)
+                h <- (h + t(h)) / 2
+                ch <- if(all(is.finite(h))) try(chol(h), silent=TRUE) else NULL
+                if(is.null(ch) || inherits(ch, "try-error")) {
+                    if(control$do.warn)
+                        warning("Covariance unavailable: Hessian is non-finite or not positive definite")
+                } else {
+                    J <- diag(npar)
+                    J[threshold, threshold] <- lower.tri(matrix(0, nt, nt), diag=TRUE)
+                    inverse.J <- solve(J)
+                    res$Hessian <- crossprod(inverse.J, h %*% inverse.J)
+                    dimnames(res$Hessian) <- dn
+                    res$vcov[] <- J %*% chol2inv(ch) %*% t(J)
                 }
             }
         }
@@ -328,7 +377,9 @@ optimal_tau <-
         vcov <- try(solve(h), silent=TRUE)
         if(inherits(vcov, "try-error") || any(!is.finite(vcov)))
             return(Inf)
-         sqrt(rev(diag(solve(h)))[1])
+        variance <- vcov[nrow(vcov), ncol(vcov)]
+        if(variance <= 0) return(Inf)
+        sqrt(variance)
     }
     equi_prob <- function(tpar, const=1) {
         tau <- cumsum(tpar)
@@ -355,6 +406,13 @@ optimal_tau <-
     objfun <- switch(method, "equi.prob" = equi_prob,
                      "se.min" = min_se,
                      "LR.max" = nlr_stat)
+    unidentified.se <- method == "se.min" && d.prime == 0
+    if(unidentified.se) {
+        if(do.warn)
+            warning("The standard error at d.prime = 0 is undefined; using equal-probability thresholds",
+                    call. = FALSE)
+        objfun <- equi_prob
+    }
     if(method == "LR.max") {
         ctrl <- dodControl(test.args=FALSE, do.warn=FALSE,
                            get.grad=FALSE, get.vcov=FALSE,
@@ -382,7 +440,7 @@ optimal_tau <-
     ##             fit$convergence)
     tau <- cumsum(fit$par)
     prob <- par2prob_dod(tau, d.prime)
-    if(method == "equi.prob") {
+    if(method == "equi.prob" || unidentified.se) {
         diffs <- abs((colSums(prob) / 2) - 1/ncat)
         if(max(diffs) > equi.tol && do.warn)
             warning("Estimation of tau failed with max(diffs) = ",
@@ -463,7 +521,7 @@ init_tau <- function(ncat=4) c(1, rep(3/(ncat-1), ncat-2))
 
 dod_null_internal <- function(same, diff) {
 ### Compute neg. logLik for DOD null model (with d.prime=0)
-    tau <- dod_null_tau(same, diff)
+    tau <- dod_null_tau_internal(same, diff)
     dod_nll_internal(tau=tau, d.prime=0, same=same, diff=diff)
 }
 
@@ -484,31 +542,33 @@ dod_nll_internal <- function(tau, d.prime, same, diff) {
 ### Computes the nll of the dod Thurstonian model.
 ### Returns Inf if parameters are inadmissible.
     prob <- par2prob_dod_internal(tau, d.prime)
-    ## compute nll:
-    if(all(is.finite(prob)) && all(prob > 0))
-    ## if(all(prob > 0))
-        -sum(same %*% log(prob[1, ])) -
-            sum(diff %*% log(prob[2, ]))
-    else
-        Inf
+    if(any(!is.finite(prob)) || any(prob < 0))
+        return(Inf)
+    counts <- rbind(same, diff)
+    observed <- counts > 0
+    -sum(counts[observed] * log(prob[observed]))
+}
+
+dod_grad_internal <- function(tau, d.prime, same, diff) {
+    prob <- par2prob_dod_internal(tau, d.prime)
+    ratio <- rbind(same, diff) / pmax(prob, .Machine$double.xmin)
+    left <- dnorm((-tau - d.prime) / sqrt(2))
+    right <- dnorm((tau - d.prime) / sqrt(2))
+    tau.gradient <- diff(ratio[1L, ]) * sqrt(2) * dnorm(tau / sqrt(2)) +
+        diff(ratio[2L, ]) * (left + right) / sqrt(2)
+    delta.gradient <- sum(diff(ratio[2L, ]) * (left - right) / sqrt(2))
+    c(tau.gradient, delta.gradient)
 }
 
 dod_nll <- function(tau, d.prime, same, diff, integer.tol=1e-8) {
 ### Computes the neg. logLik of the dod Thurstonian model.
 ### Returns an error if the parameters are inadmissible.
 
-    ## Get case probabilities:
-    prob <- par2prob_dod(tau, d.prime)
-### NOTE: tau and d.prime args are tested in par2prob_dod().
-    if(any(prob <= 0)) stop("Inadmissible parameters")
-    ## Read same & diff:
+    ## Validate the supplied thresholds and keep their category mapping.
+    par2prob_dod(tau, d.prime)
     x <- readdoddata(same, diff)
-    ## Test same and diff args:
     x <- testdodargs(x$same, x$diff, tau=tau, int.tol=integer.tol)
-    ## Compute negative log-likelihood:
-    nll <- -sum(x$same %*% log(prob[1, ])) -
-        sum(x$diff %*% log(prob[2, ]))
-    nll
+    dod_nll_internal(tau, d.prime, x$same, x$diff)
 }
 
 dod_nll_all_internal<- function(par, same, diff) {
@@ -558,10 +618,11 @@ testdodargs <-
         if(!is.null(tau))
             stopifnot(length(same) == length(tau) + 1L)
         .data <- rbind(same, diff)
-        .data <- .data[, colSums(.data) > 0, drop=FALSE]
-### FIXME: warn if any(colSums(.data) <= 0)?
-        if(ncol(.data) <= 1L)
+        occupied <- colSums(.data) > 0
+        if(sum(occupied) <= 1L)
             stop("Need counts in more than one response category", call.=FALSE)
+        if(is.null(tau))
+            .data <- .data[, occupied, drop=FALSE]
         if(any(abs(.data - round(.data)) > int.tol))
             warning("non-integer counts in 'same' or 'diff'", call.=FALSE)
     }
@@ -804,11 +865,11 @@ lroot_lwr <- function(same, diff, mle, lim, logLik, tol.d.prime=1e-3, ...)
     Upr <- mle
     if(mle == Inf) {
         ## determine upper bound for search
-        LR10 <- 2 * (logLik +
+        LR10 <- 2 * (logLik -
                      dod_fit(same=same, diff=diff, d.prime=10,
                              control=ctrl)$logLik)
         if(LR10 > lim^2) {
-            warning("Cannot determine lower confindence bound")
+            warning("Cannot determine lower confidence bound")
             return(NA_real_)
         } else {
             Upr <- 10

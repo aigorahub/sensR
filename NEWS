@@ -1,5 +1,14 @@
-This file documents updates and changes in package sensR since version
-1.0.0
+This file documents changes to sensR since version 1.0.0.
+
+Version 1.5-5 (2026-12-24)
+
+- Use exact order-statistic links for hexad and both two-out-of-five
+  protocols. Fix single and double link derivatives and upper-tail inverses.
+- Correct binomial tests, confidence intervals, and multi-group contrasts.
+- Fit beta-binomial boundary models in log space and report the exact
+  null rejection probability for 2-AC power.
+- Restore the point mass in discrimR and fix degree-of-difference
+  likelihoods, thresholds, and Monte Carlo standard errors.
 
 Oct. 9. 2009:
 

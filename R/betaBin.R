@@ -15,7 +15,7 @@ betabin <-
   if(!is.matrix(m$data))
     stop("'data' is not a matrix or data.frame")
   if(NCOL(m$data) != 2 || NROW(m$data) < 3)
-    stop("'data' should have 2 columns and > 3 rows")
+    stop("'data' should have 2 columns and at least 3 rows")
   method <- match.arg(method)
   pGuess <- getPguess(method)
   name <- c("mu", "gamma")
@@ -30,13 +30,35 @@ betabin <-
                method = "L-BFGS-B", hessian = FALSE,
                lower = bbRho$lbounds, upper = bbRho$ubounds,
                control = list(parscale = c(.01, .01)))
-  ## test for adequate convergence:
-  if(all(fit$par > bbRho$lbounds) && all(fit$par < bbRho$ubounds)) {
-    grad <- grad(function(par) setParBB(bbRho, par), fit$par)
-    if(max(abs(grad)) > gradTol)
+  ## The zero-dispersion model is the binomial with pooled probability.
+  pooled <- sum(bbRho$x) / sum(bbRho$n)
+  null.pc <- if(corrected) max(pooled, pGuess) else pooled
+  binom.mu <- if(corrected) (null.pc - pGuess) / (1 - pGuess) else null.pc
+  logLikMu <- sum(dbinom(bbRho$x, bbRho$n, null.pc, log = TRUE))
+  ## At mu = 0 or 1 the latent proportion is a point mass, regardless
+  ## of dispersion. Compare both limits as well as gamma = 0.
+  boundaries <- cbind(c(binom.mu, 0), c(0, 0), c(1, 0))
+  boundary.pc <- if(corrected) pGuess + (1 - pGuess) * boundaries[1L, ]
+                 else boundaries[1L, ]
+  boundary.ll <- vapply(boundary.pc, function(pc)
+    sum(dbinom(bbRho$x, bbRho$n, pc, log = TRUE)), numeric(1))
+  best <- which.max(boundary.ll)
+  if(bbRho$Factor - fit$value <= boundary.ll[best]) {
+    fit$par <- boundaries[, best]
+    fit$value <- bbRho$Factor - boundary.ll[best]
+  }
+  interior <- all(fit$par > bbRho$lbounds & fit$par < bbRho$ubounds)
+  ## Differentiate in logit coordinates to keep all evaluations in
+  ## the open interval. Transform the Hessian back to (mu, gamma).
+  nll.logit <- function(eta) setParBB(bbRho, plogis(eta))
+  if(interior) {
+    eta <- qlogis(fit$par)
+    jac <- fit$par * (1 - fit$par)
+    gradient <- grad(nll.logit, eta) / jac
+    if(max(abs(gradient)) > gradTol)
       warning(sprintf("Optimizer terminated with max|gradient|: %e",
-                      max(abs(grad))), call. = FALSE) }
-  else
+                      max(abs(gradient))), call. = FALSE)
+  } else
     warning("Parameters at boundary occurred", call. = FALSE)
   ## collect results:
   coef <- fit$par
@@ -47,19 +69,22 @@ betabin <-
               call = match.call(), data = m$data,
               method = method, corrected = corrected)
   ## make likelihood ratio tests:
-  res$logLik <- -fit$value + bbRho$Factor
+  res$logLik <- max(bbRho$Factor - fit$value, logLikMu)
   res$logLikNull <-
         sum(dbinom(bbRho$x, bbRho$n, prob = pGuess, log = TRUE))
-  res$logLikMu <-
-    with(bbRho, sum(dbinom(x, n, prob = sum(x)/sum(n),
-                           log = TRUE)))
-  ## compute variance-covariance matrix of the parameters:
+  res$logLikMu <- logLikMu
+  ## Compute variance-covariance matrix of the parameters:
   if(vcov) {
-    res$vcov <- matrix(NA, 2, 2)
-    names(res$vcov) <- list(name, name)
-    if(all(fit$par > bbRho$lbounds) && all(fit$par < bbRho$ubounds))
-      res$vcov <-
-        solve(hessian(function(par) setParBB(bbRho, par), coef))
+    res$vcov <- matrix(NA_real_, 2L, 2L, dimnames = list(name, name))
+    if(interior) {
+      H <- hessian(nll.logit, eta)
+      H <- (H - diag(gradient * jac * (1 - 2 * fit$par))) / outer(jac, jac)
+      if(all(is.finite(H))) {
+        chol.h <- try(chol(H), silent = TRUE)
+        if(!inherits(chol.h, "try-error"))
+          res$vcov[] <- chol2inv(chol.h)
+      }
+    }
   }
   class(res) <- c("betabin")
   return(res)
@@ -77,20 +102,20 @@ bbEnvir <- function(parent, X, corrected, pGuess, start)
 {
     rho <- new.env(parent = parent)
     rho$corrected <- corrected
+    rho$pGuess <- pGuess
     rho$X <- X
     rho$n <- X[,2]
     rho$x <- X[,1]
     rho$N <- nrow(X)
     rho$start <- rho$par <- start
-    rho$lbounds <- c(1e-6, 1e-6)
-    if(corrected) rho$lbounds <- c(1e-6, 1e-3)
+    rho$lbounds <- c(1e-6, if(corrected) 0 else 1e-6)
     rho$ubounds <- c(1 - 1e-6, 1 - 1e-6)
-    rho$nllAux <- function(x, a, b)
-        log(sum(choose(x[1], 0:x[1]) * (1 - pGuess)^(0:x[1]) *
-                pGuess^(-(0:x[1])) *
-                beta(a + 0:x[1], b + x[2] - x[1])))
-    ## The term choose(x[1], 0:x[1]) does not have to be computed
-    ## every time.
+    if(corrected) {
+        rho$indices <- lapply(rho$x, function(x) 0:x)
+        log.odds <- log1p(-pGuess) - log(pGuess)
+        rho$weights <- Map(function(x, k) lchoose(x, k) + k * log.odds,
+                           rho$x, rho$indices)
+    }
     rho$Factor <- sum(lchoose(rho$n, rho$x))
     if(corrected)
         rho$Factor <- rho$Factor +
@@ -106,11 +131,36 @@ setParBB <- function(rho, par)
   if(!missing(par))
     rho$par <- par
   with(rho, {
+    if(par[2] == 0 || par[1] %in% c(0, 1)) {
+      pc <- if(corrected) pGuess + (1 - pGuess) * par[1] else par[1]
+      return(Factor - sum(dbinom(x, n, pc, log = TRUE)))
+    }
     a <- par[1] * (1 - par[2]) / par[2]
     b <- (1 - par[2]) * (1 - par[1]) / par[2] ## }
-    if(corrected)
-      N * lbeta(a, b) - sum(apply(X, 1, nllAux, a=a, b=b))
-    else
+    if(corrected && par[2] < .01) {
+      ## Use rising factorials instead of subtracting large log-beta values.
+      j <- seq_len(max(n)) - 1
+      log.rising <- function(p, shape)
+        c(0, cumsum(log(p) + log1p(j / shape)))
+      log.a <- log.rising(par[1], a)
+      log.b <- log.rising(1 - par[1], b)
+      log.ab <- log.rising(1, a + b)
+      log.ratio <- function(i) {
+        k <- indices[[i]]
+        log.a[k + 1L] + log.b[n[i] - x[i] + 1L] -
+          log.ab[k + n[i] - x[i] + 1L]
+      }
+    } else if(corrected) {
+      log.ratio <- function(i)
+        lbeta(a + indices[[i]], b + n[i] - x[i]) - lbeta(a, b)
+    }
+    if(corrected) {
+      -sum(vapply(seq_len(N), function(i) {
+        log.terms <- weights[[i]] + log.ratio(i)
+        top <- max(log.terms)
+        top + log(sum(exp(log.terms - top)))
+      }, numeric(1)))
+    } else
       N * lbeta(a, b) - sum(lbeta(a + x, b - x + n))
   })
 }

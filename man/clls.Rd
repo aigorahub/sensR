@@ -116,7 +116,8 @@
   \item{fitted.values}{a matrix, with a column for each level of the
     response with the fitted probabilities.}
   \item{fitted.case}{a vector of same length as \code{response}, with
-    the fitted probabilities on a case-by-case basis.}
+    the fitted probabilities of the observed outcomes in case order.
+    The same vector is available as \code{fitted}.}
   \item{lev}{the names of the response levels.}
   \item{terms.location}{a \code{terms} structure describing the location
     part.}

@@ -2,18 +2,17 @@
 \alias{discrimR}
 \title{Replicated Thurstonian Model for discrimination analysis}
 \description{
-  The model is a synthesis of a mixture and a mixed effect model. The
-  random effect distribution for the cluster term (often individuals) is
-  a point mass for delta = 0 and a continuous distribution for delta >
-  0.
+  Each cluster has a latent normal effect \eqn{D}. The discrimination
+  effect \eqn{\max(0, D)} has a point mass at zero for non-discriminators
+  (\eqn{D \leq 0}) and a continuous distribution for discriminators
+  (\eqn{D > 0}).
 
   The function fits the model and computes d-prime for an average
   subject, 2) the variance among subjects, 3) the "posterior" probability
   of a subject being a discriminator (with delta > 0), 4) the
   "posterior" expectation on the random effect (ie. the subject-specific
   delta) and 5) the probability that a randomly chosen individual is a
-  discriminator (ie. the probability mass at delta = 0 in the random
-  effects distribution)
+  discriminator (\eqn{P(D > 0)}).
 
   Warning: This function is preliminary; see the details for further
   information.
@@ -42,7 +41,8 @@ discrimR(formula, data, weights, cluster, start, subset, na.action,
   \item{ranef}{Should the random effect estimates be computed?}
   \item{zi}{Should the posterior probabilities of a subject being a
     discriminator be computed? }
-  \item{method}{Should correspond to the actual test applied.}
+  \item{method}{The discrimination protocol for the test.
+    \code{"probit"} is unavailable for this chance-truncated model.}
   \item{\dots}{Additional arguments to
     \code{\link{optim}}. \code{control=list(trace=TRUE, REPORT=1)} is
     recommended, so the reduction in deviance and convergence can be
@@ -71,15 +71,16 @@ discrimR(formula, data, weights, cluster, start, subset, na.action,
   \item{se}{standard errors for 1) the fixed effect parameter and 2) the
     variance component on the log-scale}
   \item{convergence}{Convergence message from \code{\link{optim}}}
-  \item{lli}{Log-likelihood contributions from each of the observations.}
+  \item{lli}{Log-likelihood contribution of each cluster, in cluster factor order.}
   \item{ranef}{The random effect estimates for the levels of the
     clustering factor (often individual)}
   \item{zi}{posterior probabilities of a subject being a
     discriminator}
   \item{p}{The probability that a randomly chosen individual is a
-    discriminator (ie. the probability mass for delta > 0 in the random
-    effects distribution)}
+    discriminator (\eqn{P(D > 0)}).}
   \item{fitted}{Fitted values}
+  \item{residuals.pearson}{Pearson residuals, returned when
+    \code{ranef = TRUE}.}
   \item{Y}{The scaled response vector on which optimization is performed.}
   \item{call}{the matched call}
 }

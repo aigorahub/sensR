@@ -84,14 +84,16 @@ discrim(correct, total, d.prime0, pd0, conf.level = 0.95,
   probability which is defined by the discrimination protocol given in
   the \code{method} argument.
 
-  All estimates are restricted to their allowed ranges, e.g. Pc is
-  always as least as large as the guessing probability. Similarly
-  confidence limits are also restricted to the allowed range of the
-  parameters.
+  The estimated probability of a correct response (Pc) is the observed
+  proportion \code{correct / total}. Its confidence limits lie in
+  \eqn{[0, 1]} and can extend below the guessing probability. Estimates
+  and confidence limits for Pd and d-prime use a probability of a
+  correct response at least as large as the guessing probability, so Pd
+  and d-prime are non-negative.
 
-  Standard errors are not defined when the parameter estimates are at
-  the boundary of their allowed range, so these will be reported as
-  \code{NA} in such cases.
+  Standard errors for Pc are reported as \code{NA} at 0 or 1. Standard
+  errors for Pd and d-prime are reported as \code{NA} when the estimated
+  probability of a correct response is at or below chance or equals 1.
 
   If \code{double = "TRUE"}, the 'double' variants of the discrimination
   methods is used. For example in a double-triangle test each participant
@@ -197,31 +199,22 @@ fm4 <- discrim(10, 15, method = "duotrio", conf.level = 0.90)
 fm5 <- discrim(10, 15, method = "triangle", statistic = "score")
 fm6 <- discrim(20, 75, method = "triangle", pd0 = .2, test = "similarity")
 
-## str(fm1)
-nm <- c("coefficients", "p.value")
-mlist <- list(fm1, fm2, fm3, fm4, fm5, fm6)
-x <- lapply(mlist, function(m) as.vector(unlist(m[nm])))
-## xres := dput(x)
-xres <- list(c(0.666666666666667, 0.333333333333333, 0.609140388347971,
-0.121716123890037, 0.243432247780074, 0.473412265776244, 0.5,
-0, 0, 0.881758896633119, 0.763517793266238, 1.67418186000377,
-0.15087890625), c(0.666666666666667, 0.5, 1.11590231648908, 0.121716123890037,
-0.182574185835055, 0.435915308196464, 0.415453723121119, 0.123180584681679,
-0.280277592554894, 0.865219389059262, 0.797829083588893, 1.99667785632887,
-0.00423459825376749), c(0.666666666666667, 0.5, 1.58778376949614,
-0.121716123890037, 0.182574185835055, 0.419305544967608, 0.415453723121119,
-0.123180584681679, 0.690727050515248, 0.865219389059262, 0.797829083588893,
-2.41533835643047, 0.00423459825376749), c(0.666666666666667,
-0.333333333333333, 1.51885152352487, 0.121716123890037, 0.243432247780074,
-0.71586308378571, 0.5, 0, 0, 0.858336028357847, 0.716672056715693,
-2.8242468406221, 0.15087890625), c(0.666666666666667, 0.5, 2.32136197974359,
-0.121716123890037, 0.182574185835055, 0.651036422864387, 0.386865453268331,
-0.0802981799024962, 0.782701393792843, 0.870121962915835, 0.805182944373752,
-3.70692782369343, 0.00308494966027208), c(0.333333333333333,
-0, 0, NA, NA, NA, 0.333333333333333, 0, 0, 0.381372720482923,
-0.0720590807243847, 0.739487700025965, 0.000306144022107533))
+## The Pc interval stays on the binomial scale and can extend below chance.
+binomial.ci <- binom.test(10, 15)$conf.int
+stopifnot(max(abs(coef(fm1)["pc", 3:4] - binomial.ci)) < 1e-10,
+          abs(fm1$p.value - pbinom(9, 15, .5, lower.tail = FALSE)) < 1e-10)
 
-for(i in 1:length(x)) stopifnot(isTRUE(all.equal(x[[1]], xres[[1]])))
+## Each endpoint of the likelihood interval meets the profile-deviance cutoff.
+lik <- function(p) 2 * (dbinom(10, 15, 10/15, log = TRUE) -
+                            dbinom(10, 15, p, log = TRUE))
+for(fit in list(fm2, fm3)) {
+    stopifnot(max(abs(lik(coef(fit)["pc", 3:4]) - qchisq(.95, 1))) < 1e-8,
+              abs(fit$p.value - pnorm(sqrt(lik(1/3)), lower.tail = FALSE)) < 1e-10)
+}
+stopifnot(max(abs(coef(fm4)["pc", 3:4] - binom.test(10, 15, conf.level = .9)$conf.int)) < 1e-10,
+          max(abs(coef(fm5)["pc", 3:4] - prop.test(10, 15, correct = FALSE)$conf.int)) < 1e-10,
+          coef(fm6)["pc", "Estimate"] == 20/75,
+          coef(fm6)["d-prime", "Estimate"] == 0)
 
 stopifnot(findcr(100, p0=1/4) == 33,
           discrim(35, 100, method = "duotrio", double=TRUE, statistic = "exact")$p.value < 0.05)

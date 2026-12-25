@@ -49,8 +49,11 @@ dod_null_tau(same, diff)
     arguments are considered non-integer counts: a warning is issued if
     non-integer counts are encountered.}
 }
-%% \details{
-%% }
+\details{
+  At \code{d.prime = 0}, the \code{"se.min"} criterion is undefined.
+  \code{optimal_tau} uses the equal-probability criterion in this case
+  and issues a warning when \code{do.warn = TRUE}.
+}
 \value{
   \item{\code{optimal_tau}}{computes optimal boundary parameters (tau)
     using various criteria.}

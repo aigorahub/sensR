@@ -12,7 +12,9 @@ Waldp_binom <-
     function(x, n, pc0=.5, pg=.5, alternative="greater")
 {
     phat <- delimit(x/n, lower=pg, upper=1)
-    Stat <- (phat - pc0) / sqrt(phat*(1 - phat)/n)
+    se <- sqrt(phat * (1 - phat) / n)
+    diff <- phat - pc0
+    Stat <- ifelse(diff == 0, 0, diff / se)
     normPval(Stat, alternative=alternative)
 }
 

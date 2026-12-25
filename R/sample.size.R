@@ -134,7 +134,7 @@ discrimSS <-
   ## Return appropriate sample size:
   if(stat %in% c("normal", "cont.normal")) return(n)
   if(n > 1e5) {
-    warning(paste("sample size probably > 1e4 and 'exact' option is",
+    warning(paste("sample size probably > 1e5 and 'exact' option is",
                   "not available\n",
                   "using normal approximation instead"))
     return(as.vector(n))

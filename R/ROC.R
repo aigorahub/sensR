@@ -35,34 +35,29 @@ ROC.default <-
   function (object, se.d, scale = 1, length = 1000, fig = TRUE,
             se.type = c("CI", "SE"), CI.alpha = 0.05, ...)
 {
-    m <- match.call(expand.dots = FALSE)
-    m$se.type <- NULL
-    m[[1]] <- as.name("list")
-    eval.parent(m)
     d <- object
     se.type <- match.arg(se.type)
     fpr <- seq(0, 1, length.out = length)
     q.fpr <- qnorm(fpr)
     tpr <- pnorm((q.fpr + d)/scale)
     res <- list(ROCx = fpr, ROCy = tpr)
+    if(!missing(se.d) && !is.null(se.d)) {
+      tol <- if(se.type == "CI") se.d * qnorm(1 - CI.alpha/2) else se.d
+      res$lower <- pnorm((q.fpr + d - tol)/scale)
+      res$upper <- pnorm((q.fpr + d + tol)/scale)
+    }
     if(fig) {
-      plot.default(fpr, tpr, type = "l", xlim = c(0, 1),
-                   ylim = c(0, 1),
-                   xlab = "True positive ratio",
-                   ylab = "False positive ratio",
-                   main = "", ...)
+      args <- utils::modifyList(
+        list(x = fpr, y = tpr, type = "l", xlim = c(0, 1), ylim = c(0, 1),
+             xlab = "False-positive rate", ylab = "True-positive rate", main = ""),
+        list(...)
+      )
+      do.call(plot.default, args)
       lines(fpr, fpr, lty = 2)
-      if (!missing(se.d)) {
-        if (se.type == "CI")
-          tol <- se.d * qnorm(1 - CI.alpha/2)
-        else if (se.type == "SE")
-          tol <- se.d
-        lower <- pnorm((q.fpr + d - tol)/scale)
-        upper <- pnorm((q.fpr + d + tol)/scale)
-        lines(fpr, lower, lty = 3, ...)
-        lines(fpr, upper, lty = 3, ...)
-        res$lower <- lower
-        res$upper <- upper
+      if(!is.null(res$lower)) {
+        band.args <- utils::modifyList(list(x = fpr, lty = 3), list(...))
+        do.call(lines, c(band.args, list(y = res$lower)))
+        do.call(lines, c(band.args, list(y = res$upper)))
       }
     }
     invisible(res)
@@ -119,7 +114,7 @@ AUC.default <- function(d, se.d, scale = 1, CI.alpha = .05, ...) {
 print.AUC <- function(x, digits = getOption("digits"), ...){
   cat(paste("AUC:", signif(x$value, digits)), "\n")
   if(!is.null(x$lower)) {
-    cat(paste(1-x$CI.alpha,"% CI: [", signif(x$lower, digits),
+    cat(paste(100*(1-x$CI.alpha),"% CI: [", signif(x$lower, digits),
                 ", ", signif(x$upper, digits), "]", sep=""), "\n")
   }
   invisible()

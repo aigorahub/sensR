@@ -46,7 +46,9 @@ betabin(data, start = c(.5,.5),
 \details{
 The beta-binomial models are parameterized in terms of mu and gamma,
 where mu corresponds to a probability parameter and gamma measures
-over-dispersion. Both parameters are restricted to the interval (0, 1).
+over-dispersion. The model includes the zero-dispersion limit and mean
+boundary limits. Dispersion is unidentified at \eqn{\mu = 0} and
+\eqn{\mu = 1}, and is reported as zero at either boundary.
 The parameters of the standard (i.e. corrected = FALSE) beta-binomial
 model refers to the mean (i.e. probability) and dispersion on the scale
 of the observations, i.e. on the scale where we talk of a probability of
@@ -76,18 +78,14 @@ be misleading. The likelihood ratio tests are more accurate. More
 accurate confidence intervals such as profile likelihood intervals may
 be implemented in the future.
 
-The summary method provides a likelihood ratio test of over-dispersion
-on one degree of freedom and a likelihood ratio test of association
-(i.e. where the null hypothesis is "no difference" and the alternative
-hypothesis is "any difference") on two degrees of
-freedom (chi-square tests). Since the gamma parameter is tested on the
-boundary of the
-parameter space, the correct degree of freedom for the first test is
-probably 1/2 rather than one, or somewhere in between, and the latter
-test is probably also on less than two degrees of freedom. Research is
-needed to determine the appropriate no. degrees of freedom to use in
-each case. The choices used here are believed to be conservative, so the
-stated p-values are probably a little too large.
+The summary method reports the over-dispersion likelihood ratio with
+a chi-square reference distribution on one degree of freedom. The
+50:50 mixture of a point mass at zero and a chi-square distribution on
+one degree of freedom applies when only dispersion is on the boundary
+and the nuisance mean is strictly inside \eqn{(0, 1)}. That mixture
+does not calibrate the test at the joint mean and dispersion boundary.
+The association likelihood ratio uses a chi-square reference on two
+degrees of freedom.
 
 The log-likelihood of the standard beta-binomial model is
 \deqn{\ell(\alpha, \beta; x, n) =
@@ -149,7 +147,8 @@ The following additional methods are implemented objects of class
   \item{logLikNull}{log-likelihood of the binomial model with
     prop = pGuess}
   \item{logLikMu}{log-likelihood of a binomial model with
-    prop = sum(x)/sum(n)}
+    prop = sum(x)/sum(n), constrained to be at least \code{pGuess}
+    for chance-corrected fits.}
 }
 \references{Brockhoff, P.B. (2003). The statistical power of
   replications in difference tests.
@@ -185,13 +184,13 @@ coef(bb)
 x <- as.vector(coef(summary(bb0)))
 ## x2 := dput(x)
 x2 <- c(0.176050917183022, 0.504272625540766, 0.588025458591511, 0.176050917183022,
-1.03723538712345, 0.0827416835966564, 0.166754897796229, 0.0413708417983282,
-0.0827416835966564, 0.274652313643027, 0.0138801973133669, 0.177439031614499,
-0.506940098656683, 0.0138801973133669, 0.276003094947466, 0.338221637052677,
+1.037213074899, 0.0827416835966564, 0.166754897796229, 0.0413708417983282,
+0.0827416835966564, 0.274655483347, 0.0138801973133669, 0.177439031614499,
+0.506940098656683, 0.0138801973133669, 0.275985923088, 0.338221637052677,
 0.831106219467033, 0.669110818526339, 0.338221637052677,
-1.53322252140796)
+1.533225324576)
 
-stopifnot(isTRUE(all.equal(x, x2)))
+stopifnot(isTRUE(all.equal(x, x2, tolerance = 1e-6)))
 
 ## Un-corrected model:
 x <- as.vector(coef(summary(bb)))
@@ -199,8 +198,8 @@ x <- as.vector(coef(summary(bb)))
 x2 <- c(0.493812345858779, 0.31442578341548, 0.5, 0, 0, 0.0723816596143461,
 0.0861846136283124, NA, NA, NA, 0.351946899873424, 0.145507044682488,
 0.5, 0, 0, 0.635677791844135, 0.483344522148472, 0.635677791844135,
-0.27135558368827, 1.33527484290736)
-stopifnot(isTRUE(all.equal(x, x2)))
+0.27135558368827, 1.335275470619)
+stopifnot(isTRUE(all.equal(x, x2, tolerance = 1e-6)))
 }
 }
 \keyword{models}

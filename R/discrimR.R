@@ -1,140 +1,121 @@
+
 discrimR <-
   function(formula, data, weights, cluster, start, subset, na.action,
            contrasts = NULL, hess = FALSE, ranef = FALSE, zi = FALSE,
            method = c("duotrio", "probit", "threeAFC", "triangle",
              "twoAFC"), ...)
 {
-  ## ...: arguments to optim, such as control=list(trace=TRUE)
-  ## start: optional starting values
-
-### Function to minimized:
-  fminNM <- function(beta, store) {
-    fp0 <- double(nl)
-    for(j in 1:nl) { 
-      func1 <- function(u) {
-        x <- X[ind==j, ,drop=FALSE] ## within cluster
-        y <- Y[ind==j]
-        w <- wt[ind==j]
-        eta <- offset[ind==j] + x %*% beta[1:nb] + u ## linear pred.
-        p <- link.inv(eta)
-        b <- exp(beta[nb + ns]) ## exp(sigma)
-        d <- dnorm(u/b)/b ## normal density
-        fp0[j] <- p0^(w * y) * (1 - p0)^(w * (1 - y)) * pnorm(-beta[1]/b)
-        prod( p^(w * y) * (1 - p)^(w * (1 - y)) ) * d
-      }
-      store$h[j] <- integrate(Vectorize(func1), -beta[1], Inf)$value
-      store$f[j] <- fp0[j] + store$h[j]
-    }
-    if (all(f > 0)) 
-      -2*sum(log(f)) # - minus twice negative log likelihood
-    else Inf
-  }
-  m <- match.call(expand.dots = FALSE)
-  m$start <- m$hess <- m$method <- m$... <- m$ranef <- m$zi <- NULL
-  m[[1]] <- as.name("model.frame")
-  m <- eval.parent(m)
-  Terms <- attr(m, "terms")
-  X <- model.matrix(Terms, m, contrasts)
-  n <- nrow(X)
-  cons <- attr(X, "contrasts")
-  wt <- model.weights(m)
-  if (!length(wt)) 
-    wt <- rep(1, n)
-  offset <- model.offset(m)
-  if (length(offset) <= 1) 
-    offset <- rep(0, n)
-  Y <- model.response(m)
-  if (NCOL(Y) == 2) {
-    n <- Y[, 1] + Y[, 2]
-    Y <- ifelse(n == 0, 0, Y[, 1]/n)
-    wt <- wt * n
-  }
-  stopifnot(all(wt >= 0))
   method <- match.arg(method)
-  link.inv <- switch(method,
-                     duotrio = duotrio()$linkinv,
-                     probit = pnorm,
-                     threeAFC = threeAFC()$linkinv,
-                     triangle = triangle()$linkinv,
-                     twoAFC = twoAFC()$linkinv,
-                     )
+  if(method == "probit")
+    stop("'probit' is unavailable for the chance-truncated random-effects model")
 
-  ## Parameters to fminNM:
-  nb <- NCOL(X); nb
-  ns <- 1; ns ## 1
-  nl <- nlevels(m$"(cluster)"); nl
-  ind <- c(unclass(m$"(cluster)")); ind ## indicater for clusters
-  g <- double(nl)
-  
-  # create an environment to store partial results while avoiding global assignment
-  store <- environment()
-  store$f <- double(nl)
-  store$h <- double(nl)
-  p0 <- ifelse(method %in% c("triangle", "threeAFC"), 1/3, .5)
-  
-  ## Starting values:
-  suppressWarnings( {
-    if(missing(start)) {
-      gf <- glm.fit(X, Y, family=binomial("probit")) # added "" to probit 1.4-6
-      b1 <- as.vector(gf$coef); b1
-      start <- c(b1, 1)
-    }
-  })
-  if(length(start) != nb + ns)
-    stop("'start' is not of correct length")
-  if(start[nb + ns] <= 0)
-    stop("starting value for sigma needs to possitive")
-  start <- c(start[1:nb], log(start[nb + ns]))
-  
-  ## Optimization
-  fit <- optim(par=start, fn=fminNM, method="BFGS", 
-               hessian=hess, store = store, ...) 
-  f <- store$f
-  h <- store$h
-  
-  ## Output:
-  fpar <- fit$par[seq_len(nb)]; fpar
-  rpar <- c(fit$par[nb+ns], exp(fit$par[nb+ns])); rpar
-  se <- if(hess) sqrt(diag(solve(fit$hessian)))
-  else NULL
-  deviance <- fit$value; deviance
-  p <- 1 - pnorm(-fit$par[1]/exp(fit$par[nb + ns]))
-  resid.p <- resid <- fitted <- NULL
-  
-  ## Ranef:
-  if(ranef) {
-    for(j in 1:nl) {
-      func2 <- function(u) {
-        x <- X[ind==j, ,drop=FALSE] ## within cluster
-        y <- Y[ind==j]
-        w <- wt[ind==j]
-        eta <- offset[ind==j] + x %*% fit$par[1:nb] + u ## linear pred.
-        p <- link.inv(eta)
-        b <- exp(fit$par[nb + ns]) ## exp(sigma)
-        d <- dnorm(u/b)/b ## normal density
-        prod( p^(w * y) * (1 - p)^(w * (1 - y)) ) * (fit$par[1] + u) * d
+  frame.call <- match.call(expand.dots = FALSE)
+  frame.call$start <- frame.call$hess <- frame.call$method <- NULL
+  frame.call$... <- frame.call$ranef <- frame.call$zi <- frame.call$contrasts <- NULL
+  frame.call[[1L]] <- as.name("model.frame")
+  m <- eval.parent(frame.call)
+  X <- model.matrix(attr(m, "terms"), m, contrasts)
+  if(!identical(colnames(X), "(Intercept)") || !is.null(model.offset(m)))
+    stop("discrimR requires an intercept-only formula without offsets")
+  if(is.null(m[["(cluster)"]]))
+    stop("'cluster' is required")
+  groups <- factor(m[["(cluster)"]])
+  index <- as.integer(groups)
+  wt <- model.weights(m)
+  if(is.null(wt)) wt <- rep(1, nrow(X))
+  Y <- model.response(m)
+  if(is.logical(Y)) storage.mode(Y) <- "double"
+  if(!is.numeric(Y) || any(!is.finite(Y) | Y < 0))
+    stop("response must contain finite non-negative counts or proportions")
+  if(NCOL(Y) == 2L) {
+    total <- rowSums(Y)
+    Y <- ifelse(total == 0, 0, Y[, 1L] / total)
+    wt <- wt * total
+  } else if(NCOL(Y) != 1L || any(Y > 1)) {
+    stop("response must be a two-column count matrix or a proportion in [0, 1]")
+  }
+  stopifnot(all(is.finite(wt) & wt >= 0))
+  link.inv <- getFamily(method)$linkinv
+  p0 <- getPguess(method)
+  ## All observations in a cluster share a probability under the
+  ## intercept-only model. Their Bernoulli likelihoods multiply.
+  counts <- rowsum(cbind(wt * Y, wt * (1 - Y)), index, reorder = TRUE)
+  log.likelihood <- function(p, i) {
+    success <- if(counts[i, 1L] > 0) counts[i, 1L] * log(p) else 0
+    failure <- if(counts[i, 2L] > 0) counts[i, 2L] * log1p(-p) else 0
+    success + failure
+  }
+  nclusters <- nrow(counts)
+  total <- rowSums(counts)
+  best.p <- ifelse(total > 0, pmax(p0, counts[, 1L] / total), p0)
+  peak <- psyinv(best.p, method = method)
+  offset <- vapply(seq_len(nclusters), function(i)
+    log.likelihood(best.p[i], i), numeric(1))
+  likelihood <- function(p, i) exp(log.likelihood(p, i) - offset[i])
+  atom.likelihood <- vapply(seq_len(nclusters), function(i)
+    likelihood(p0, i), numeric(1))
+
+  components <- function(parameters, moment = FALSE, trial = FALSE) {
+    mu <- parameters[1L]
+    sigma <- exp(parameters[2L])
+    if(!is.finite(sigma) || sigma <= 0)
+      return(list(f = rep(0, nclusters)))
+    cutoff <- -mu / sigma
+    ## On the standard normal scale the finite range omits negligible
+    ## mass and keeps the integration centered for large mu/sigma.
+    lower <- max(-12, cutoff)
+    continuous <- vapply(seq_len(nclusters), function(i) {
+      if(lower >= 12) return(0)
+      integrand <- function(z) {
+        delta <- pmax(0, mu + sigma * z)
+        value <- likelihood(link.inv(delta), i) * dnorm(z)
+        if(moment) value * delta else value
       }
-      g[j] <- integrate(Vectorize(func2), -fit$par[1], Inf)$value
-    }
-    ranef <- g/f
-    fitted <- link.inv(ranef)
-    resid <- sign(Y - fitted) * sqrt(-2*log(f))
-    V <- fitted * (n - fitted)/n
-    resid.p <- (Y - fitted)/sqrt(V)
+      middle <- min(12, max(lower, (peak[i] - mu) / sigma))
+      integral <- function(a, b) {
+        if(a == b) return(0)
+        integrate.interval <- function()
+          integrate(integrand, a, b, rel.tol = 1e-8, abs.tol = 0)$value
+        if(trial) tryCatch(integrate.interval(), error = function(e) NA_real_)
+        else integrate.interval()
+      }
+      integral(lower, middle) + integral(middle, 12)
+    }, numeric(1))
+    list(h = continuous,
+         f = continuous + atom.likelihood * pnorm(cutoff))
   }
-  else
-    {
-    ranef <- NULL
-    g <- NULL
+  deviance <- function(parameters, trial = FALSE) {
+    mass <- components(parameters, trial = trial)$f
+    if(all(is.finite(mass) & mass > 0)) -2 * sum(log(mass)) else Inf
   }
-  if(zi) {
-    zi <- h / f
+  if(missing(start)) {
+    p <- sum(wt * Y) / sum(wt)
+    p <- min(max(p, p0 + .01), .99)
+    start <- c(psyinv(p, method), 1)
   }
-  else {
-    zi <- NULL
+  if(length(start) != 2L || any(!is.finite(start)) || start[2L] <= 0)
+    stop("'start' must contain a location and a positive standard deviation")
+  fit <- optim(c(start[1L], log(start[2L])), fn = function(par) deviance(par, trial = TRUE),
+               method = "BFGS", ...)
+  mass <- components(fit$par)
+  sigma <- exp(fit$par[2L])
+  se <- NULL
+  if(hess) {
+    control <- list(...)$control
+    curvature <- stats::optimHess(fit$par, deviance, control = control)
+    se <- sqrt(diag(2 * solve(curvature)))
   }
-      
-  list(fpar=fpar, rpar=rpar, deviance=deviance, se=se, #par = fit$par, 
-       convergence=fit$convergence, lli = f, ranef = ranef, zi
-       = zi, p = p, fitted = fitted, Y = Y, call = match.call())
+  posterior.discriminator <- if(zi) mass$h / mass$f else NULL
+  fitted <- pearson <- effects <- NULL
+  if(ranef) {
+    effects <- components(fit$par, moment = TRUE)$h / mass$f
+    fitted <- link.inv(effects[index])
+    variance <- fitted * (1 - fitted) / wt
+    pearson <- (Y - fitted) / sqrt(variance)
+  }
+  list(fpar = fit$par[1L], rpar = c(fit$par[2L], sigma),
+       deviance = fit$value - 2 * sum(offset), se = se, convergence = fit$convergence,
+       lli = log(mass$f) + offset, ranef = effects, zi = posterior.discriminator,
+       p = pnorm(fit$par[1L] / sigma), fitted = fitted,
+       residuals.pearson = pearson, Y = Y, call = match.call())
 }

@@ -29,8 +29,8 @@ se.type = c("CI", "SE"), CI.alpha = 0.05, ...)
     d-prime. If supplied confidence intervals or standard errors are
     plotted} 
   \item{scale}{a unit length vector giving the ratio of scale (ie. standard
-    deviation) of the latent distribution for the no-class items
-    relative to  that of the yes-class items} 
+    deviation) of the latent distribution for the yes-class items
+    relative to that of the no-class items}
   \item{length}{the length of the vectors to be plotted. Longer vectors
     gives more smooth curves.}
   \item{fig}{Should a plot be produced?}

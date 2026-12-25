@@ -8,22 +8,22 @@ clls <-
   logit <- function(p) log(p/(1 - p))
   fmin <- function(beta) {
     theta <- beta[pc + 1:q]
-    ctheta <- c(-100, theta, 100)
+    ctheta <- c(-Inf, theta, Inf)
     eta <- moffset
     if (pc > 0)
       eta <- eta + drop(x %*% beta[1:pc])
     esigma <- exp(Moffset)
     if(k > 0)
       esigma <- esigma * exp(drop(z %*% beta[pc+q + 1:k]))
-    pr <- pfun((ctheta[y + 1] - eta)/esigma ) -
-      pfun((ctheta[y] - eta)/esigma)
+    pr <- interval.prob((ctheta[y + 1] - eta)/esigma,
+                        (ctheta[y] - eta)/esigma)
     if (all(pr > 0))
-      -2*sum(wt * log(pr))
+      -sum(wt * log(pr))
     else Inf
   }
   gmin <- function(beta) {
     theta <- beta[pc + 1:q]
-    ctheta <- c(-100, theta, 100)
+    ctheta <- c(-Inf, theta, Inf)
     eta <- moffset
     sigma <- exp(Moffset)
     if(k > 0)
@@ -34,9 +34,11 @@ clls <-
     m2 <- ctheta[y] - eta
     M1 <- m1/sigma
     M2 <- m2/sigma
-    pr <- pfun(M1) - pfun(M2)
+    pr <- interval.prob(M1, M2)
     p1 <- dfun(M1)
     p2 <- dfun(M2)
+    m1[is.infinite(m1)] <- 0
+    m2[is.infinite(m2)] <- 0
     g3 <- if(k > 0)
       t(z) %*% (wt * (m1*p1 - m2*p2)/(pr * sigma))
     else numeric(0)
@@ -58,10 +60,11 @@ clls <-
   if(missing(scale))
     m$scale <- ~1 ## No model for the scale is assumed
   method <- match.arg(method)
-  pfun <- switch(method, logistic = plogis, probit = pnorm,
-                 cloglog = pgumbel, cauchit = pcauchy)
+  pfun <- switch(method, logistic = plogis, probit = pnorm, cauchit = pcauchy)
+  interval.prob <- if(method == "cloglog") clls_cloglog_interval
+                   else function(upper, lower) pfun(upper) - pfun(lower)
   dfun <- switch(method, logistic = dlogis, probit = dnorm,
-                 cloglog = dgumbel, cauchit = dcauchy)
+                 cloglog = function(x) dgumbel(-x), cauchit = dcauchy)
   if (is.matrix(eval.parent(m$data)))
     m$data <- as.data.frame(data)
   m$start <- m$Hess <- m$model <- m$... <- m$method <- NULL
@@ -142,7 +145,7 @@ clls <-
       pc <- ncol(x)
     }
     spacing <- logit((1:q)/(q+1)) # just a guess
-    if(method != "logit") spacing <- spacing/1.7
+    if(method != "logistic") spacing <- spacing/1.7
     thetas <- -coefs[1] + spacing - spacing[q1]
     start <- c(coefs[-1], thetas, rep(0, ncol(z)))
   } else if(length(start) == pc + q + k) {
@@ -159,32 +162,30 @@ clls <-
   theta <- fit$par[pc + 1:q]
   tau <- fit$par[pc + q + seq_len(k)]
   sigma <- exp(tau)
-  deviance <- fit$value
+  deviance <- 2 * fit$value
   niter <- c(f.evals = fit$counts[1], g.evals = fit$counts[2])
   names(theta) <- paste(lev[-length(lev)], lev[-1], sep = "|")
+  log.Sigma <- Moffset
   if(k > 0) {
     names(sigma) <- colnames(z)
     names(tau) <- colnames(z)
-    Sigma <- exp(drop(z %*% tau))
+    log.Sigma <- log.Sigma + drop(z %*% tau)
   }
-  else
-    Sigma <- 1
-  if (pc > 0) {
+  Sigma <- exp(log.Sigma)
+  eta <- moffset
+  if(pc > 0) {
     names(beta) <- colnames(x)
-    eta <- drop(x %*% beta)
+    eta <- eta + drop(x %*% beta)
   }
-  else
-    eta <- rep(0, n)
-  cumpr <- matrix(pfun((matrix(theta, n, q, byrow = TRUE) - eta)/Sigma), ,
-                  ncol = q)
-  fitted <- t(apply(cumpr, 1, function(x) diff(c(0, x, 1))))
-  fitted.case <- fitted[col(fitted) == y]
+  thresholds <- (matrix(theta, n, q, byrow = TRUE) - eta) / Sigma
+  fitted <- interval.prob(cbind(thresholds, Inf), cbind(-Inf, thresholds))
+  fitted.case <- fitted[cbind(seq_len(n), y)]
 
   dimnames(fitted) <- list(row.names(m), lev)
   res <- list(coefficients = c(beta, theta, sigma),
               beta = beta, theta = theta, sigma = sigma,
               tau = tau, deviance = deviance,
-              fitted = fitted.case,
+              fitted = fitted.case, fitted.case = fitted.case,
               fitted.values = fitted, lev = lev, terms.location =
               Termsm, terms.scale = TermsM,
               df.residual = sum(wt) - pc - q - k, edf = pc + q + k,
@@ -372,6 +373,15 @@ extractAIC.clls <- function(fit, scale = 0, k = 2, ...)
     c(edf, deviance(fit) + k * edf)
 }
 
+clls_cloglog_interval <- function(upper, lower) {
+    ## For the first category this reduces to -expm1(-exp(upper)).
+    ## The survival difference also retains small upper-tail probabilities.
+    gap <- exp(upper) * -expm1(lower - upper)
+    gap[which(upper == Inf & lower < Inf)] <- Inf
+    gap[which(upper == lower)] <- 0
+    exp(-exp(lower)) * -expm1(-gap)
+}
+
 pgumbel <- function(q, loc = 0, scale = 1, lower.tail = TRUE)
 {
     q <- (q - loc)/scale
@@ -381,7 +391,9 @@ pgumbel <- function(q, loc = 0, scale = 1, lower.tail = TRUE)
 
 dgumbel <- function (x, loc = 0, scale = 1, log = FALSE)
 {
-    d <- log(1/scale) - x - exp(-x)
+    z <- (x - loc) / scale
+  d <- -log(scale) - z - exp(-z)
+  d[which(!is.finite(z) & !is.na(z))] <- -Inf
     if (!log) exp(d) else d
 }
 
