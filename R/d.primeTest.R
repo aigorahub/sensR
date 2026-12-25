@@ -20,7 +20,10 @@ dprime_compare <-
                           conf.level=conf.level,  dprime0=0,
                           statistic="likelihood")
   ## get test statistic:
-  res2 <- dprime_compareStat(data=.data, dExp=dExp.list$dExp,
+  common.dprime <- dExp.list$dExp
+  if(stat == "likelihood" && estim != "ML")
+    common.dprime <- dprime_estim(.data)$dExp
+  res2 <- dprime_compareStat(data=.data, dExp=common.dprime,
                              statistic=stat)
   ## Return
   res <- c(res2, list(data=.data, coefficients=coef(res1),
@@ -100,8 +103,11 @@ posthoc.dprime_compare <-
     test <- "value"
     stopifnot(length(dprime0) == 1 && dprime0 >= 0)
   } else stop("'test' has to be numeric or character")
-  N <- NROW(x$data)
-  if(test == "base") dprime0 <- x$data[base, "dhat"]
+  if(test == "base") {
+    if(base < 1L || base > nrow(x$data))
+      stop("'base' must identify an existing group")
+    dprime0 <- x$data$dprime[base]
+  }
   ## Get posthoc coef-table and test statistics:
   fit <- getPosthoc(data=x$data, base=base, dprime0=dprime0,
                     type=test, statistic=stat)
@@ -112,7 +118,7 @@ posthoc.dprime_compare <-
   ## Return:
   res <- c(x, list(posthoc=coef, test=test, ## alternative=alt,
                    padj.method=p.meth, base=base,
-                   posthoc.stat=statistic))
+                   posthoc.stat=stat))
   res$alternative <- alt
   ## Add letter displays to return list:
   if(test == "pairwise" && alt == "two.sided") {
@@ -211,13 +217,11 @@ dprime_estim <-
   if(estim == "weighted.avg") {
     dprime <- data$dprime
     se.dprime <- data$se.dprime
-    if(!all(is.finite(c(dprime, se.dprime))))
+    if(!all(is.finite(c(dprime, se.dprime))) || any(se.dprime <= 0))
       stop("Boundary cases occured: use 'estim = ML' instead")
     w <- se.dprime^2
-    w.prime <- w / sum(w)
     res$dExp <- sum(dprime / w) / sum(1 / w)
-    ## sum(w.prime * dprime)
-    res$se.dExp <- sqrt(sum(w.prime^2 * w))
+    res$se.dExp <- sqrt(1 / sum(1 / w))
   }
   ## Return
   res
@@ -252,7 +256,10 @@ dprime_testStat <-
       nll.dExp <- dprime_nll(dExp, data)
     LR <- 2 * (nll.0 - nll.dExp)
     ## signed likelihood root statistic:
-    statis <- sign(dExp - dprime0) * sqrt(abs(LR))
+    if(LR < -sqrt(.Machine$double.eps))
+      warning("The estimated d-prime fits worse than the null; using a zero likelihood ratio",
+              call. = FALSE)
+    statis <- sign(dExp - dprime0) * sqrt(max(LR, 0))
   }
   if(stat == "Wald") {
     if(!all(is.finite(c(dExp, se.dExp))))
@@ -289,14 +296,10 @@ dprime_compareStat <-
   prot <- as.character(data$protocol)
   ##
   if(stat == "likelihood") {
-    pExp <- sapply(prot, function(x) psyfun(dExp, method = x))
-    E <- n * c(pExp, 1 - pExp)
-    X <- 2 * sum(O * log(O/E))
-    ## Alternative computation of LR statistic that only works if the
-    ## estimation method is also likelihood:
-    ## nll.alt <- sum(apply(mat, 1, function(x) {
-    ##   - dbinom(x=x[1], size=x[2], prob=x[3], log=TRUE) }))
-    ## X <- -2 * (nll.alt - dprime_nll(dExp, df=data))
+    guess <- vapply(prot, getPguess, numeric(1))
+    group.ll <- sum(dbinom(x, n, pmax(x/n, guess), log = TRUE))
+    common.ll <- -dprime_nll(dExp, data)
+    X <- 2 * max(group.ll - common.ll, 0)
   }
   if(stat == "Pearson") {
     pExp <- sapply(prot, function(x) psyfun(dExp, method = x))
@@ -305,7 +308,9 @@ dprime_compareStat <-
   }
   if(stat == "Wald.p") {
     pExp <- sapply(prot, function(x) psyfun(dExp, method = x))
-    X <- sum( (data$pHat - pExp)^2/(data$pHat * (1 - data$pHat) / n))
+    diff <- data$pHat - pExp
+    variance <- data$pHat * (1 - data$pHat) / n
+    X <- sum(ifelse(diff == 0, 0, diff^2 / variance))
   }
   if(stat == "Wald.d") {
     dprime <- data$dprime
@@ -365,7 +370,7 @@ getPosthoc <-
       nll.alt <- sapply(select.list, function(sel) sum(nll.alt0[sel]))
       ## likelihood root statistics:
       LR <- -2 * (nll.alt - nll.0)
-      statis <- sign(K %*% data[, "dprime"]) * sqrt(abs(LR))
+      statis <- sign(K %*% data[, "dprime"]) * sqrt(pmax(LR, 0))
     }
     else  ## statistic == "Wald":
       statis <- coef[, "Estimate"] / coef[, "Std. Error"]
@@ -387,18 +392,20 @@ getPosthoc <-
     coef$"Upper" <- sapply(discrim.list, function(dl) coef(dl)[3, 4] )
     ## Get test statistic:
     if(type == "common") {
-      ## Fit null model:
-      fit2 <- nlminb(start=1, objective=dprime_nll, df=data, lower=0)
-      ## Likelihood under the null:
-      nll.0c <- fit2$objective
-      ## Likelihood under the alternative:
-      alt <- sapply(seq_len(nrow(data)), function(sel) {
-        nlminb(start=1, objective=dprime_nll, df=data[-sel, ],
-               lower=0)$objective })
-      nll.altc <- alt + nll.alt0
-      ## likelihood root statistics and p-values:
-      LR <- -2 * (nll.altc - nll.0c)
-      statis <- sign(data[, "dprime"] - dprime0) * sqrt(abs(LR))
+      if(N < 2L)
+        stop("At least two groups are required for 'test = common'")
+      rest <- lapply(seq_len(N), function(i) dprime_estim(data[-i, ]))
+      rest.dprime <- vapply(rest, function(fit) fit$dExp, numeric(1))
+      contrast <- data$dprime - rest.dprime
+      if(stat == "likelihood") {
+        common.nll <- dprime_estim(data)$nll.dExp
+        rest.nll <- vapply(rest, function(fit) fit$nll.dExp, numeric(1))
+        LR <- 2 * (common.nll - rest.nll - nll.alt0)
+        statis <- sign(contrast) * sqrt(pmax(LR, 0))
+      } else {
+        rest.se <- vapply(rest, function(fit) fit$se.dExp, numeric(1))
+        statis <- contrast / sqrt(data$se.dprime^2 + rest.se^2)
+      }
     }
     else ## type == "zero" or <numerical value>
       statis <- sapply(discrim.list, "[[", "stat.value")

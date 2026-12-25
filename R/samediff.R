@@ -1,11 +1,9 @@
 samediff <-
   function (nsamesame, ndiffsame, nsamediff, ndiffdiff, VCOV = TRUE)
 {
-  call <- m <- match.call()
-  m[[1]] <- as.name("list")
-  m <- eval.parent(m) # evaluate the *list* of arguments
-  ss <- m[[1]]; ds <- m[[2]]; sd <- m[[3]]; dd <- m[[4]]
-  data <- unlist(m)
+  call <- match.call()
+  ss <- nsamesame; ds <- ndiffsame; sd <- nsamediff; dd <- ndiffdiff
+  data <- c(ss, ds, sd, dd)
   for(i in data) {
     if(i != trunc(i) | i < 0)
       stop("data have to be non-negative integers")
@@ -31,12 +29,14 @@ samediff <-
     psd <- sd/(sd + dd)
     delta <- uniroot(f = Delta, lower = 0, upper = 10, tau = tau,
                       psd = psd, tol = 1e-6)$root
-    i11 <- I11(tau, delta, ss, ds, sd, dd)
-    i12 <- I12(tau, delta, sd, dd)
-    i22 <- I22(tau, delta, sd, dd)
-    vcov <- solve(cbind(c(i11, i12), c(i12, i22)))
-    dimnames(vcov) <- list(name, name)
-    se <- sqrt(diag(vcov))
+    if(VCOV) {
+      i11 <- I11(tau, delta, ss, ds, sd, dd)
+      i12 <- I12(tau, delta, sd, dd)
+      i22 <- I22(tau, delta, sd, dd)
+      vcov <- solve(cbind(c(i11, i12), c(i12, i22)))
+      dimnames(vcov) <- list(name, name)
+      se <- sqrt(diag(vcov))
+    }
     case <- 0
     logLik <- llSameDiff(tau, delta, ss, ds, sd, dd)
   }
@@ -184,10 +184,8 @@ llSameDiff <- function(tau, delta, ss, ds, sd, dd, verbose = FALSE) {
   Pdd <- 1 - Psd
   da <- c(ss, ds, sd, dd)
   pDa <- c(Pss, Pds, Psd, Pdd)
-  da[pDa == 0] <- 0
-  pDa[pDa == 0] <- 1
-  ll <- ss * log(Pss) + ds * log(Pds) + sd * log(Psd) +
-    dd * log(Pdd)
+  observed <- da > 0
+  ll <- sum(da[observed] * log(pDa[observed]))
   if(verbose)
     cat(ll, tau, delta, Pss, Pds, Psd, Pdd, "\n")
   ll
@@ -334,16 +332,16 @@ plot.profile.samediff <-
 {
   max.ll <- attr(x, "logLik")
   nc <- ncol(x)/2
-  if(!all(which %in% 1:2) && length(which) <= 2)
-    stop("Only 1 and 2 allowed in the vector 'which'",
-         " with maximum two elements") 
-  oldpar <- par(mfrow = c(1, length(which)))
-  on.exit(par(oldpar))
-  lim <- sapply(level, function(x) exp(-qchisq(x, df=1)/2) )
-  x$nplTau <- exp(x[,2] - max.ll)
-  x$nplDelta <- exp(x[,4] - max.ll)
-  
-  if(fig == TRUE) {
+  if(!length(which) || any(!which %in% seq_len(nc)) || anyDuplicated(which))
+    stop("'which' must select distinct available profile components")
+  lim <- exp(-qchisq(level, df = 1)/2)
+  x$nplTau <- exp(x$plTau - max.ll)
+  if(nc == 2)
+    x$nplDelta <- exp(x$plDelta - max.ll)
+
+  if(fig) {
+    oldpar <- par(mfrow = c(1, length(which)))
+    on.exit(par(oldpar))
     if(any(which == 1)) {
       plot(x[,1], x$nplTau, type = "l", las = 1, ylim = c(0, 1), 
            xlab = expression(tau), 
@@ -501,7 +499,7 @@ confint.samediff <-
   lim <- exp(-qchisq(level, df = 1)/2)
   lim2 <- exp(-qchisq(level, df = .5)/2)
   CI <- matrix(rep(c(0, Inf), each = 2), 2)
-  lev.names <- paste(level, "% ", c("tau", "delta"), sep = "")
+  lev.names <- paste(100 * level, "% ", c("tau", "delta"), sep = "")
   dimnames(CI) <- list(lev.names, c("Lower", "Upper"))
   co[co == 0] <- 1e-4
   if(is.na(co[2])){ 

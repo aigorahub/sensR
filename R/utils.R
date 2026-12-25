@@ -279,9 +279,10 @@ test.crit <-
 ### OBS: there is deliberately no requirement that xcr should be
 ### positive or less than sample.size.
 {
+  alpha <- alpha * (1 + 4 * .Machine$double.eps)
   if(test %in% c("difference", "greater")) ## alternative is "greater"
-    ((1 - pbinom(q = xcr - 1, size = sample.size, prob = p.correct) <= alpha) &&
-     (1 - pbinom(q = xcr - 2, size = sample.size, prob = p.correct) > alpha))
+    ((pbinom(q = xcr - 1, size = sample.size, prob = p.correct, lower.tail = FALSE) <= alpha) &&
+     (pbinom(q = xcr - 2, size = sample.size, prob = p.correct, lower.tail = FALSE) > alpha))
   else if(test %in% c("similarity", "less")) ## alternative is "less"
     ((pbinom(q = xcr, size = sample.size, prob = p.correct) <= alpha) &&
      (pbinom(q = xcr + 1, size = sample.size, prob = p.correct) > alpha))
@@ -296,14 +297,8 @@ findcr <-
 ### test. "difference" means a "greater" alternative hypothesis and
 ### "similarity" means a "less" alternative hypothesis.
 
-### FIXME: What should this function do/return if the critical value
-### is larger than the sample size? Or when it is negative as can
-### happen with similarity? Examples:
-### (xcr <- findcr(sample.size = 1, p0 = psyfun(1, "twoAFC"))) ## 2
-### (xcr <- findcr(sample.size = 1, test = "similarity")) ## -1
-### This means that there is no number large/small enough for this
-### sample size that could give a significant p-value. Maybe this
-### should just be a deliberate feature.
+### An empty rejection region gives sample.size + 1 (difference)
+### or -1 (similarity).
 {
   ## match and test arguments:
   test <- match.arg(test)
@@ -313,53 +308,27 @@ findcr <-
     stop("'sample.size' has to be a positive integer")
   if(alpha <= 0 | alpha >= 1)
     stop("'alpha' has to be between zero and one")
-  if(p0 <= 0 | p0 >= 1)
-    stop("'p0' has to be between zero and one")
+  if(p0 < 0 | p0 >= 1)
+    stop("'p0' has to be between zero (inclusive) and one")
   if(pd0 < 0 | pd0 > 1)
     stop("'pd0' has to be between zero and one")
-  ## core function:
   pc <- pd2pc(pd0, p0)
-  if(test == "difference") {
-    crdiff <-  function(cr)
-      1 - pbinom(q = cr - 1, size = ss, prob = pc) - alpha
-    interval <- c(0, ss + 2) ## deliberately outside allowed range
+  ## Allow for rounding at a tail probability exactly equal to alpha.
+  alpha <- alpha * (1 + 4 * .Machine$double.eps)
+  ## Bisect the integer counts around the tail's cutoff, including
+  ## equality at alpha. The two sentinels bracket every possible result.
+  lower <- -1
+  upper <- ss + 1
+  while(upper - lower > 1) {
+    middle <- floor((lower + upper) / 2)
+    on.lower.side <- if(test == "difference")
+      pbinom(middle - 1, ss, pc, lower.tail = FALSE) > alpha
+    else
+      pbinom(middle, ss, pc) <= alpha
+    if(on.lower.side) lower <- middle
+    else upper <- middle
   }
-  else if(test == "similarity") {
-    crdiff <- function(cr)
-      pbinom(q = cr + 1, size = ss, prob = pc) - alpha
-    interval <- c(-2, ss) ## deliberately outside allowed range
-  }
-  else ## should never occur
-    stop("'test' not recognized")
-  xcr <- round(uniroot(crdiff, interval = interval)$root)
-  ## is xcr the critical value?:
-  is.crit <- test.crit(xcr = xcr, sample.size = ss, p.correct = pc,
-                       alpha = alpha, test = test)
-  if(is.crit) return(xcr)
-  ## if uniroot fails, then do a simple search around the vicinity of
-  ## the result from uniroot:
-  max.iter <- 20 ## avoid infinite loop
-  xcr <- delimit(xcr - 10, lower = -1)
-  i <- 0
-  if(test == "difference") {
-    while(1 - pbinom(q = xcr + i, size = ss, prob = pc) > alpha) {
-      if(i > max.iter || xcr + i > ss) break
-      i <- i + 1
-    }
-    xcr <- xcr + i + 1
-  }
-  if(test == "similarity") {
-    while(pbinom(q = xcr + i, size = ss, prob = pc) < alpha) {
-      if(i > max.iter || xcr + i > ss) break
-      i <- i + 1
-    }
-    xcr <- xcr + i - 1
-  }
-  ## is xcr now the critical value?:
-  is.crit <- test.crit(xcr = xcr, sample.size = ss, p.correct = pc,
-                       alpha = alpha, test = test)
-  if(is.crit) return(xcr)
-  else stop("Failed to find critical value")
+  if(test == "difference") upper else lower
 }
 
 delimit <- function(x, lower, upper, set.na = FALSE)

@@ -23,10 +23,12 @@ findcr(sample.size, alpha = .05, p0 = .5, pd0 = 0,
   given by \code{pd0 + p0 * (1 - pd0)}.
 }
 \value{
-  The critical value in a one-tailed binomial test, that is, the smallest
-  integer such that the null hypothesis binomial probability of being
-  larger (smaller for similarity hypotheses) than or equal to this number
-  is smaller than or equal to the type I error-level of the test.
+  For a difference test, the smallest count whose upper-tail probability
+  under the null is at most \code{alpha}. For a similarity test, the
+  largest count whose lower-tail probability under the null is at most
+  \code{alpha}. Both tails include the count itself. If the rejection
+  region is empty, the result is \code{sample.size + 1} for a difference
+  test or \code{-1} for a similarity test.
 }
 
 \author{Rune Haubo B Christensen and Per Bruun Brockhoff}
