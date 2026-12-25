@@ -158,3 +158,18 @@ test_that("single and double links give coherent derivatives and inverses", {
   expect_equal(doubletwoAFC()$linkfun(.81), sqrt(2)*qnorm(.9))
   expect_true(is.finite(doubletwoAFC()$linkfun(1-.Machine$double.eps/2)))
 })
+
+
+test_that("published order-statistic anchors and exported endpoint derivatives agree", {
+  expect_equal(psyfun(1.5, "hexad"), .437849116222, tolerance = 1e-10)
+  expect_lt(max(abs(psyfun(c(1, 3), "twofive") - c(.208945, .712707))), 1e-6)
+  expect_lt(max(abs(psyfun(c(1, 3), "twofiveF") - c(.573988, .972853))), 1e-6)
+  singles <- c("twoAFC", "threeAFC", "duotrio", "triangle", "tetrad",
+               "hexad", "twofive", "twofiveF")
+  for (protocol in singles)
+    expect_identical(psyderiv(0, protocol), getFamily(protocol)$mu.eta(0))
+  for (protocol in singles[1:5])
+    expect_identical(psyderiv(0, protocol, double = TRUE),
+                     getFamily(protocol, double = TRUE)$mu.eta(0))
+  expect_true(is.na(rescale(pc = .5, std.err = .1, method = "twoAFC")$std.err$d.prime))
+})

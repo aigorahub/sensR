@@ -24,10 +24,14 @@ discrimR <-
   wt <- model.weights(m)
   if(is.null(wt)) wt <- rep(1, nrow(X))
   Y <- model.response(m)
+  if(!is.numeric(Y) || any(!is.finite(Y) | Y < 0))
+    stop("response must contain finite non-negative counts or proportions")
   if(NCOL(Y) == 2L) {
     total <- rowSums(Y)
     Y <- ifelse(total == 0, 0, Y[, 1L] / total)
     wt <- wt * total
+  } else if(NCOL(Y) != 1L || any(Y > 1)) {
+    stop("response must be a two-column count matrix or a proportion in [0, 1]")
   }
   stopifnot(all(is.finite(wt) & wt >= 0))
   link.inv <- getFamily(method)$linkinv
@@ -35,13 +39,20 @@ discrimR <-
   ## All observations in a cluster share a probability under the
   ## intercept-only model. Their Bernoulli likelihoods multiply.
   counts <- rowsum(cbind(wt * Y, wt * (1 - Y)), index, reorder = TRUE)
-  likelihood <- function(p, i) {
+  log.likelihood <- function(p, i) {
     success <- if(counts[i, 1L] > 0) counts[i, 1L] * log(p) else 0
     failure <- if(counts[i, 2L] > 0) counts[i, 2L] * log1p(-p) else 0
-    exp(success + failure)
+    success + failure
   }
   nclusters <- nrow(counts)
-  atom.likelihood <- vapply(seq_len(nclusters), function(i) likelihood(p0, i), numeric(1))
+  total <- rowSums(counts)
+  best.p <- ifelse(total > 0, pmax(p0, counts[, 1L] / total), p0)
+  peak <- psyinv(best.p, method = method)
+  offset <- vapply(seq_len(nclusters), function(i)
+    log.likelihood(best.p[i], i), numeric(1))
+  likelihood <- function(p, i) exp(log.likelihood(p, i) - offset[i])
+  atom.likelihood <- vapply(seq_len(nclusters), function(i)
+    likelihood(p0, i), numeric(1))
 
   components <- function(parameters, moment = FALSE) {
     mu <- parameters[1L]
@@ -54,11 +65,17 @@ discrimR <-
     lower <- max(-12, cutoff)
     continuous <- vapply(seq_len(nclusters), function(i) {
       if(lower >= 12) return(0)
-      integrate(function(z) {
+      integrand <- function(z) {
         delta <- pmax(0, mu + sigma * z)
         value <- likelihood(link.inv(delta), i) * dnorm(z)
         if(moment) value * delta else value
-      }, lower, 12, rel.tol = 1e-8, abs.tol = 1e-11)$value
+      }
+      middle <- min(12, max(lower, (peak[i] - mu) / sigma))
+      integral <- function(a, b) {
+        if(a == b) return(0)
+        integrate(integrand, a, b, rel.tol = 1e-8, abs.tol = 0)$value
+      }
+      integral(lower, middle) + integral(middle, 12)
     }, numeric(1))
     list(h = continuous,
          f = continuous + atom.likelihood * pnorm(cutoff))
@@ -88,8 +105,8 @@ discrimR <-
     pearson <- (Y - fitted) / sqrt(variance)
   }
   list(fpar = fit$par[1L], rpar = c(fit$par[2L], sigma),
-       deviance = fit$value, se = se, convergence = fit$convergence,
-       lli = mass$f, ranef = effects, zi = posterior.discriminator,
+       deviance = fit$value - 2 * sum(offset), se = se, convergence = fit$convergence,
+       lli = log(mass$f) + offset, ranef = effects, zi = posterior.discriminator,
        p = pnorm(fit$par[1L] / sigma), fitted = fitted,
        residuals.pearson = pearson, Y = Y, call = match.call())
 }

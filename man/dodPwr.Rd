@@ -37,6 +37,15 @@ dodPwr(d.primeA, d.prime0=0, ncat = 4, sample.size, nsim = 1e3,
     parameters in the DOD model, otherwise not used.}
   \item{\dots}{parsed on to \code{\link{wilcox.test}} when appropriate.}
 }
+\details{
+  Wald inference is unreliable near zero d-prime, where the standard
+  error may be unidentified. Simulations with a converged near-zero
+  estimate and an unavailable standard error count as non-rejections
+  for \code{"less"} and \code{"two.sided"}. For \code{"greater"}, they
+  count as non-rejections when the estimate is at or below the null.
+  Unusable fits are excluded with a warning. Power is reported as
+  \code{NA} if none of the simulations can be used.
+}
 \value{
   The simulation based estimate of the power with the following
   attributes:
@@ -47,8 +56,7 @@ dodPwr(d.primeA, d.prime0=0, ncat = 4, sample.size, nsim = 1e3,
     power.}
   \item{n.used}{the number of simulations used to estimate the
     power. This is usually equal to nsim, but can sometimes be smaller
-    than nsim due to non-convergences to which the Wald test is
-    especially prone.}
+    than nsim when some simulation fits could not be used.}
 }
 
 \references{
@@ -81,7 +89,7 @@ dodPwr(d.primeA=1, d.prime0=0, ncat=4, sample.size=100, nsim=50,
        alpha=.05, method.tau="LR.max", statistic="likelihood")
 ##  [1] 0.62
 ##  attr(,"se(power)")
-##  [1] 0.1825346
+##  [1] 0.06864401
 ##  attr(,"n.used")
 ##  [1] 50
 ## Here the boundary parameters are chosen automatically so as to
@@ -102,7 +110,7 @@ dodPwr(d.primeA=0, d.prime0=1, ncat=4, sample.size=100, nsim=1e2,
        alternative="similarity")
 ##  [1] 0.71
 ##  attr(,"se(power)")
-##  [1] 0.1434922
+##  [1] 0.04537621
 ##  attr(,"n.used")
 ##  [1] 100
 

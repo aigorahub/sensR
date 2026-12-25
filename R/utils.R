@@ -71,6 +71,11 @@ rescale <-
     stopifnot(is.numeric(se) && length(se) == length(m[[par]]))
     stopifnot(all(se[!is.na(se)] > 0))
   }
+  se.deriv <- function(d.prime) {
+    value <- psyderiv(d.prime, method = method, double = double)
+    value[d.prime == 0] <- NA_real_
+    value
+  }
   if(par == "pc") {
     pc <- m[[par]]
     stopifnot(is.numeric(pc) && all(pc >= 0) && all(pc <= 1))
@@ -83,7 +88,7 @@ rescale <-
       se.pc[tooSmall] <- NA
       se.pd <- se.pc / (1 - Pguess)
       se.d.prime <-
-          se.pc / psyderiv(d.prime, method = method, double = double)
+          se.pc / se.deriv(d.prime)
     }
   }
   if(par == "pd") {
@@ -95,7 +100,7 @@ rescale <-
       se.pd <- se
       se.pc <- se.pd * (1 - Pguess)
       se.d.prime <-
-          se.pc / psyderiv(d.prime, method = method, double = double)
+          se.pc / se.deriv(d.prime)
     }
   }
   if(par == "d.prime") {
@@ -105,7 +110,7 @@ rescale <-
     pd <- pc2pd(pc, Pguess)
     if(!is.null(se)) {
       se.d.prime <- se
-      se.pc <- se * psyderiv(d.prime, method = method, double = double)
+      se.pc <- se * se.deriv(d.prime)
       se.pd <- se.pc / (1 - Pguess)
     }
   }
@@ -235,10 +240,9 @@ psyderiv <-
   psyDeriv <- getFamily(method=method, double=double)$mu.eta
   Deriv <- numeric(length(d.prime))
 ### Extreme cases are not handled well in the links, so we need:
-  OK <- (d.prime > 0 & d.prime < Inf)
+  OK <- is.finite(d.prime)
   if(sum(OK) > 0)
     Deriv[OK] <- psyDeriv(d.prime[OK])
-  Deriv[d.prime == 0] <- NA
   Deriv[d.prime == Inf] <- 0
   names(Deriv) <- names(d.prime)
   return(Deriv)
@@ -279,7 +283,7 @@ test.crit <-
 ### OBS: there is deliberately no requirement that xcr should be
 ### positive or less than sample.size.
 {
-  alpha <- alpha * (1 + 4 * .Machine$double.eps)
+  alpha <- min(alpha * (1 + 4 * .Machine$double.eps), 1 - .Machine$double.eps / 2)
   if(test %in% c("difference", "greater")) ## alternative is "greater"
     ((pbinom(q = xcr - 1, size = sample.size, prob = p.correct, lower.tail = FALSE) <= alpha) &&
      (pbinom(q = xcr - 2, size = sample.size, prob = p.correct, lower.tail = FALSE) > alpha))
@@ -314,7 +318,7 @@ findcr <-
     stop("'pd0' has to be between zero and one")
   pc <- pd2pc(pd0, p0)
   ## Allow for rounding at a tail probability exactly equal to alpha.
-  alpha <- alpha * (1 + 4 * .Machine$double.eps)
+  alpha <- min(alpha * (1 + 4 * .Machine$double.eps), 1 - .Machine$double.eps / 2)
   ## Bisect the integer counts around the tail's cutoff, including
   ## equality at alpha. The two sentinels bracket every possible result.
   lower <- -1

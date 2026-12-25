@@ -27,7 +27,7 @@ twoAC <-
   alt <- match.arg(alternative)
 
   ## Initial argument consistency testing:
-  if(!is.numeric(data) || any(!is.finite(data)) || any(data != round(data)))
+  if(!is.numeric(data) || any(!is.finite(data)) || !isTRUE(all.equal(round(data), data)))
     stop("non-integer numbers not allowed in 'data'")
   if(length(data) != 3L)
     stop("'data' argument should be of length 3")
@@ -37,6 +37,7 @@ twoAC <-
             conf.level > 0 && conf.level < 1)
   stopifnot(is.numeric(d.prime0) && length(d.prime0) == 1)
 
+  data <- as.integer(round(data))
   ## Get ML estimates, vcov, logLik:
   res <- estimate.2AC(data = data, vcov = TRUE, warn = FALSE)
   d.prime <- res$coefficients[2,1]
@@ -152,8 +153,7 @@ profile.twoAC <-
               length.out = nSteps)
   nll <- ## negative profile log-likelihood
     sapply(dseq, function(dd)
-           optimize(nll.2AC, c(0, 10), d.prime = dd,
-                    data = fitted$data)$objective)
+           profile_tau_2AC(dd, fitted$data)$objective)
   ## Compute the signed likelihood root statistic:
   Lroot <- sign(d.prime - dseq) * sqrt(2 * pmax(0, fitted$logLik + nll))
   if(any(!is.finite(Lroot)))
@@ -266,6 +266,17 @@ nll.2AC <- function(tau, d.prime = 0, data)
   log.prob <- log_prob_2AC(tau, d.prime)
   observed <- data > 0
   -sum(data[observed] * log.prob[observed])
+}
+
+profile_tau_2AC <- function(d.prime, data) {
+  objective <- function(tau) nll.2AC(tau, d.prime, data)
+  if(data[2L] == 0) return(list(minimum = 0, objective = objective(0)))
+  if(!any(data[c(1L, 3L)] > 0)) return(list(minimum = Inf, objective = 0))
+  ## A mixed sample has an interior optimum. Bracket the increase in
+  ## the convex negative log-likelihood beyond that optimum.
+  upper <- max(1, abs(d.prime) + 1)
+  while(objective(upper) > objective(2 * upper)) upper <- 2 * upper
+  optimize(objective, c(0, 2 * upper), tol = 1e-8)
 }
 
 log_prob_2AC <- function(tau, d.prime) {
@@ -505,8 +516,7 @@ LRtest.2AC <-
     })
   if(sum(ind <- (cases == 4)))
     lroot[ind] <- sapply(which(ind), function(i) {
-      nll0 <- optimize(nll.2AC, c(0, 10), d.prime = d.prime0,
-                       data = data[i, ])$objective
+      nll0 <- profile_tau_2AC(d.prime0, data[i, ])$objective
       prob <- data[i, ] / sum(data[i, ])
       prob[prob <= 0] <- 1 ## to evaluate log safely
       llMax <- sum(data[i, ] * log(prob))
@@ -514,8 +524,7 @@ LRtest.2AC <-
     })
   if(sum(ind <- (cases == 5)))
     lroot[ind] <- sapply(which(ind), function(i) {
-      nll0 <- optimize(nll.2AC, c(0, 10), d.prime = d.prime0,
-                       data = data[i, ])$objective
+      nll0 <- profile_tau_2AC(d.prime0, data[i, ])$objective
       prob <- data[i, ] / sum(data[i, ])
       prob[prob <= 0] <- 1 ## to evaluate log safely
       llMax <- sum(data[i, ] * log(prob))
@@ -523,8 +532,7 @@ LRtest.2AC <-
     })
   if(sum(ind <- (cases %in% c(0, 6))))
     lroot[ind] <- sapply(which(ind), function(i) {
-      nll0 <- optimize(nll.2AC, c(0, 10), d.prime = d.prime0,
-                       data = data[i, ])$objective
+      nll0 <- profile_tau_2AC(d.prime0, data[i, ])$objective
       prob <- data[i, ] / sum(data[i, ])
       d.prime <- -sum(qnorm(cumsum(prob)[-3]) / sqrt(2))
       prob[prob <= 0] <- 1 ## to evaluate log safely
@@ -710,44 +718,32 @@ exact.2AC <-
   Y <- do.call(rbind, lapply(0:n, function(j) cbind(n-j, 0:j, j:0)))
 
   ## get pvec under the null hypothesis:
-  if(is.null(tau0)) ## tau0 <- coefs[1]
-    tau0 <- optimize(nll.2AC, interval=c(0, 10),
-                     d.prime=d.prime0, data=x)$minimum
+  if(is.null(tau0)) tau0 <- profile_tau_2AC(d.prime0, x)$minimum
+  pvec <- exp(log_prob_2AC(tau0, d.prime0))
+  dmult <- apply(Y, 1L, function(x) dmultinom(x, prob = pvec))
 
-  ## Get pi-vector from tau and d.prime:
-  p1 <- pnorm(-tau0, d.prime0, sqrt(2))
-  p2 <- pnorm(tau0, d.prime0, sqrt(2)) - p1
-  p3 <- 1 - p1 - p2
-  pvec <- c(p1, p2, p3)
-
-  ## Distribution of samples under the null:
-  dmult <- apply(Y, 1, function(x) dmultinom(x, prob = pvec))
-
-  ## Discard tail of distribution - keep only those obs with large
-  ## enough probability mass to avoid computing d.prime for samples
-  ## that never occur anyway:
-  sdmult <- sort(dmult)
-  no.discard <- sum(cumsum(sdmult) < tol) ## no. obs to discard
-  keep <- dmult > sdmult[no.discard] # obs. to keep indicator
-  if(no.discard == 0) keep <- rep(TRUE, length(dmult))
-  dmult <- dmult[keep]
-
-  ## d.primes for each possible outcome:
-  d.primes <- apply(Y[keep, ], 1, function(x)
-                    coef(estimate.2AC(x, vcov=FALSE))[2,1] )
-  df <- data.frame(dens=dmult, d.prime=d.primes)
-  df <- df[!is.na(d.primes),]
-
-  p.value <-
-    switch(alternative,
-           "greater" = with(df, sum(dens[d.prime >= dHat])),
-           "less" = with(df, sum(dens[d.prime <= dHat])),
-           "two.sided" = with(df,
-             sum(dens[abs(d.prime - d.prime0) >= abs(dHat - d.prime0)])))
-  res <-
-    data.frame("p.value"=p.value, "d.prime0"=d.prime0,
-               "tau0"=tau0, "d.prime.hat"=dHat, "samples"=nrow(Y),
-               "discarded" = no.discard, "kept"=nrow(Y) - no.discard)
+  ## Keep ties at the pruning cutoff so omitted mass stays below tol.
+  sorted <- sort(dmult)
+  n.discard <- sum(cumsum(sorted) < tol)
+  keep <- rep(TRUE, length(dmult))
+  if(n.discard > 0) {
+    cutoff <- sorted[n.discard]
+    keep <- if(sorted[n.discard + 1L] == cutoff) dmult >= cutoff else dmult > cutoff
+  }
+  d.primes <- apply(Y[keep, , drop = FALSE], 1L, function(outcome)
+    coef(estimate.2AC(outcome, vcov = FALSE))[2L, 1L])
+  ## All-middle outcomes carry zero evidence against the null.
+  d.primes[is.na(d.primes)] <- d.prime0
+  observed <- if(is.na(dHat)) d.prime0 else dHat
+  tied <- 1e-8
+  tail <- switch(alternative,
+                 greater = d.primes >= observed - tied,
+                 less = d.primes <= observed + tied,
+                 two.sided = abs(d.primes - d.prime0) >= abs(observed - d.prime0) - tied)
+  p.value <- sum(dmult[keep][tail])
+  res <- data.frame(p.value = p.value, d.prime0 = d.prime0,
+                    tau0 = tau0, d.prime.hat = dHat, samples = nrow(Y),
+                    discarded = sum(!keep), kept = sum(keep))
   row.names(res) <- ""
   res
 }

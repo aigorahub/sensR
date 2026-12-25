@@ -108,8 +108,7 @@ bbEnvir <- function(parent, X, corrected, pGuess, start)
     rho$x <- X[,1]
     rho$N <- nrow(X)
     rho$start <- rho$par <- start
-    rho$lbounds <- c(1e-6, 1e-6)
-    if(corrected) rho$lbounds <- c(1e-6, 1e-3)
+    rho$lbounds <- c(1e-6, if(corrected) 0 else 1e-6)
     rho$ubounds <- c(1 - 1e-6, 1 - 1e-6)
     if(corrected) {
         rho$indices <- lapply(rho$x, function(x) 0:x)
@@ -138,13 +137,30 @@ setParBB <- function(rho, par)
     }
     a <- par[1] * (1 - par[2]) / par[2]
     b <- (1 - par[2]) * (1 - par[1]) / par[2] ## }
-    if(corrected)
+    if(corrected && par[2] < .01) {
+      ## Use rising factorials instead of subtracting large log-beta values.
+      j <- seq_len(max(n)) - 1
+      log.rising <- function(p, shape)
+        c(0, cumsum(log(p) + log1p(j / shape)))
+      log.a <- log.rising(par[1], a)
+      log.b <- log.rising(1 - par[1], b)
+      log.ab <- log.rising(1, a + b)
+      log.ratio <- function(i) {
+        k <- indices[[i]]
+        log.a[k + 1L] + log.b[n[i] - x[i] + 1L] -
+          log.ab[k + n[i] - x[i] + 1L]
+      }
+    } else if(corrected) {
+      log.ratio <- function(i)
+        lbeta(a + indices[[i]], b + n[i] - x[i]) - lbeta(a, b)
+    }
+    if(corrected) {
       -sum(vapply(seq_len(N), function(i) {
-        log.terms <- weights[[i]] + lbeta(a + indices[[i]], b + n[i] - x[i]) - lbeta(a, b)
+        log.terms <- weights[[i]] + log.ratio(i)
         top <- max(log.terms)
         top + log(sum(exp(log.terms - top)))
       }, numeric(1)))
-    else
+    } else
       N * lbeta(a, b) - sum(lbeta(a + x, b - x + n))
   })
 }

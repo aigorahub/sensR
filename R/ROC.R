@@ -55,8 +55,9 @@ ROC.default <-
       do.call(plot.default, args)
       lines(fpr, fpr, lty = 2)
       if(!is.null(res$lower)) {
-        lines(fpr, res$lower, lty = 3)
-        lines(fpr, res$upper, lty = 3)
+        band.args <- utils::modifyList(list(x = fpr, lty = 3), list(...))
+        do.call(lines, c(band.args, list(y = res$lower)))
+        do.call(lines, c(band.args, list(y = res$upper)))
       }
     }
     invisible(res)

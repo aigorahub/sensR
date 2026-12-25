@@ -3,7 +3,7 @@ samediff <-
 {
   call <- match.call()
   ss <- nsamesame; ds <- ndiffsame; sd <- nsamediff; dd <- ndiffdiff
-  data <- c(ss, ds, sd, dd)
+  data <- c(nsamesame = ss, ndiffsame = ds, nsamediff = sd, ndiffdiff = dd)
   for(i in data) {
     if(i != trunc(i) | i < 0)
       stop("data have to be non-negative integers")

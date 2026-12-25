@@ -84,14 +84,16 @@ discrim(correct, total, d.prime0, pd0, conf.level = 0.95,
   probability which is defined by the discrimination protocol given in
   the \code{method} argument.
 
-  All estimates are restricted to their allowed ranges, e.g. Pc is
-  always as least as large as the guessing probability. Similarly
-  confidence limits are also restricted to the allowed range of the
-  parameters.
+  The estimated probability of a correct response (Pc) is the observed
+  proportion \code{correct / total}. Its confidence limits lie in
+  \eqn{[0, 1]} and can extend below the guessing probability. Estimates
+  and confidence limits for Pd and d-prime use a probability of a
+  correct response at least as large as the guessing probability, so Pd
+  and d-prime are non-negative.
 
-  Standard errors are not defined when the parameter estimates are at
-  the boundary of their allowed range, so these will be reported as
-  \code{NA} in such cases.
+  Standard errors for Pc are reported as \code{NA} at 0 or 1. Standard
+  errors for Pd and d-prime are reported as \code{NA} when the estimated
+  probability of a correct response is at or below chance or equals 1.
 
   If \code{double = "TRUE"}, the 'double' variants of the discrimination
   methods is used. For example in a double-triangle test each participant

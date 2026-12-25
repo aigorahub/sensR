@@ -51,23 +51,26 @@ dodPwr_internal <-
             unname(wtest$p.value)
         }, FUN.VALUE=numeric(1L))
     } else if(stat == "Wald") {
-### FIXME: Do we need this special case here?
-        ctrl <- dodControl(do.warn=FALSE)
+        ctrl <- dodControl(get.grad=FALSE, do.warn=FALSE)
         pvals <- vapply(seq_len(nsim), function(i) {
             data <- dodSim(tau=tau, d.prime=d.primeA,
                            sample.size=sample.size, method.tau="user.defined")
-            fm <- dod_fit(data[1, ], data[2, ], control=ctrl)
+            fm <- tryCatch(dod_fit(data[1, ], data[2, ], control=ctrl),
+                           error=function(e) NULL)
+            if(is.null(fm) || fm$optRes$convergence != 0) return(NA_real_)
             vcov <- fm$vcov
-            std.err <- NA_real_
-            if(!is.null(vcov) && all(is.finite(vcov)))
-                std.err <- sqrt(diag(vcov)[ncol(vcov)])
-            if(!is.na(std.err)) {
-                stat.value <- (fm$d.prime - d.prime0) / std.err
-                pval <- if(!is.finite(stat.value)) NA_real_ else
-                normalPvalue(stat.value, alternative=alt)
-            } else
-                pval <- NA_real_
-            pval
+            if(!is.null(vcov) && all(is.finite(vcov))) {
+                std.err <- sqrt(vcov[ncol(vcov), ncol(vcov)])
+                if(is.finite(std.err) && std.err > 0)
+                    return(normPval((fm$d.prime - d.prime0) / std.err, alternative=alt))
+            }
+            ## Keep unidentified near-zero fits as conservative
+            ## non-rejections when the direction does not contradict
+            ## a greater alternative's null.
+            at.or.below.null <- fm$d.prime <= d.prime0 + .Machine$double.eps^(1/3)
+            if(fm$d.prime <= .01 && (alt != "greater" || at.or.below.null))
+                return(1)
+            NA_real_
         }, FUN.VALUE=numeric(1L))
     } else { ## stat %in% c("likelihood", "Pearson")
         ctrl <- dodControl(get.vcov=FALSE, get.grad=FALSE, do.warn=FALSE)
@@ -81,8 +84,11 @@ dodPwr_internal <-
                 NA_real_ else fm$p.value
         }, FUN.VALUE=numeric(1L))
     }
-    power <- mean(pvals < alpha, na.rm=TRUE)
     n <- sum(!is.na(pvals))
+    if(n < nsim)
+        warning(nsim - n, " of ", nsim, " simulation fits could not be used",
+                if(n == 0L) "; power is not estimable", call.=FALSE)
+    power <- if(n == 0L) NA_real_ else mean(pvals < alpha, na.rm=TRUE)
     se.power <-
         if(n == 0L) NA_real_
         else sqrt(power * (1 - power) / n)

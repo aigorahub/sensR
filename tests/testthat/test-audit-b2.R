@@ -61,3 +61,78 @@ test_that("degree-of-difference fits handle empty categories and the origin", {
                sqrt(as.numeric(power) * (1-as.numeric(power))/attr(power, "n.used")))
 })
 
+
+
+test_that("2-AC uses adaptive null profiling and includes equally extreme outcomes", {
+  for (d0 in c(-14, 14)) {
+    res <- twoACpwr(14, d0, 2, alpha = .05, d.prime0 = d0)
+    expect_lt(res$actual.alpha, 1e-20)
+    mixed <- if(d0 > 0) c(0, 1, 1) else c(1, 1, 0)
+    expect_equal(profile_tau_2AC(d0, mixed)$minimum, 14, tolerance = 1e-7)
+    expect_equal(exact.2AC(mixed, d.prime0 = d0)$tau0, 14, tolerance = 1e-7)
+    expect_equal(unname(LRtest.2AC(mixed, d.prime0 = d0)[1L, "lroot"]), 0,
+                 tolerance = 1e-7)
+  }
+  expect_equal(profile_tau_2AC(14, c(0, 0, 2))$minimum, 0)
+  expect_equal(exact.2AC(c(1, 0, 1), tau0 = sqrt(2)*qnorm(.75), tol = 0)$p.value, 1)
+  pruned <- exact.2AC(c(0, 0, 2), tau0 = 0, d.prime0 = 14)
+  expect_equal(pruned$kept, 1)
+  expect_equal(pruned$p.value, 1)
+  for (data in list(c(5, 2, 2), c(1, 6, 2))) {
+    calc <- function(x, alternative) exact.2AC(x, tau0 = 1, alternative = alternative)$p.value
+    expect_equal(calc(data, "two.sided"), calc(rev(data), "two.sided"))
+    expect_equal(calc(data, "less"), calc(rev(data), "greater"))
+    expect_equal(calc(data, "greater"), calc(rev(data), "less"))
+  }
+  counts <- table(factor(rep(1:3, c(7, 3, 10))))
+  expect_equal(coef(twoAC(counts)), coef(twoAC(c(7, 3, 10))))
+  expect_equal(coef(twoAC(c(7, .1 * 30, 10))), coef(twoAC(counts)))
+  expect_equal(coef(twoAC(c(7, (.1 + .2) * 10, 10))), coef(twoAC(counts)))
+  expect_error(twoAC(c(7, 3.1, 10)), "non-integer")
+})
+
+test_that("corrected beta-binomial fits small positive dispersion and mean-one limits", {
+  x <- rep(0:2, c(3, 33, 91))
+  expect_no_warning(fit <- betabin(cbind(x, 2), method = "twoAFC"))
+  expect_equal(unname(coef(fit)), c(88/127, 1/1144), tolerance = 1e-6)
+  expect_true(all(is.finite(vcov(fit))))
+  expect_warning(one <- betabin(cbind(rep(10, 3), 10), method = "twoAFC"),
+                 "Parameters at boundary")
+  expect_equal(unname(coef(one)), c(1, 0))
+  expect_equal(as.numeric(logLik(one)), 0)
+})
+
+test_that("DOD covariance remains estimable with narrow thresholds", {
+  tables <- list(rbind(c(52050, 219, 47731), c(42135, 193, 57672)),
+                 rbind(c(600, 250, 1, 149), c(450, 280, 1, 269)))
+  for (data in tables) {
+    ## Set an absolute gradient tolerance suitable for the 200,000-count table.
+    fit <- dod(data[1, ], data[2, ], statistic = "Wald", control = dodControl(grad.tol = .02))
+    expect_lt(min(diff(fit$tau)), .01)
+    expect_true(all(is.finite(c(fit$vcov, fit$gradient, fit$p.value, coef(fit)[3:4]))))
+    expect_equal(unname(fit$vcov), unname(solve(fit$Hessian)), tolerance = 1e-7)
+  }
+  expect_equal(dod_pearson(c(1, 0, 5), c(2, 0, 4)), .75)
+  expect_identical(dod_pearson(c(1, 1, 5), c(2, 0, 4)), Inf)
+  expect_equal(lroot_lwr(c(30, 0), c(0, 30), mle = Inf, lim = qnorm(.975),
+                         logLik = 0), c(0, 10))
+  thresholds <- optimal_tau(25, d.prime0 = 1, method = "LR.max", ncat = 4,
+                             tau.start = c(.5, 1, 40))$tau
+  expect_true(all(is.finite(thresholds) & diff(c(0, thresholds)) > 0))
+})
+
+test_that("DOD Wald power keeps converged boundary fits and reports unusable draws", {
+  for (alt in c("greater", "less", "two.sided")) {
+    set.seed(7)
+    out <- dodPwr(0, sample.size = 100, nsim = 100, statistic = "Wald",
+                  method.tau = "equi.prob", alternative = alt)
+    expect_equal(attr(out, "n.used"), 100)
+    expect_lt(as.numeric(out), .35)
+  }
+  set.seed(7)
+  expect_warning(out <- dodPwr(0, sample.size = 1, nsim = 5, statistic = "Wald",
+                                method.tau = "user.defined", tau = 100),
+                 "5 of 5 simulation fits could not be used; power is not estimable")
+  expect_equal(attr(out, "n.used"), 0L)
+  expect_true(is.na(out))
+})

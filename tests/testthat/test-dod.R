@@ -70,7 +70,7 @@ test_that("dod works for extreme data settings", {
     ##               "Complete data separation: DOD model not defined")
 
     expect_warning(dod(data[2, ], data[1, ]),
-                   "d.prime < 0.01: standard errors are unavailable")
+                   "Covariance unavailable at a parameter boundary")
     ## This does not work, but probably it should:
     ##  expect_warning(dod_fit(data[2, ], data[1, ]),
     ##                 "d.prime < 0.01: standard errors are unavailable")
@@ -190,7 +190,7 @@ test_that("Control settings work as intended", {
 
     ctrl <- dodControl(get.grad=FALSE)
     fm <- dod(data[1, ], data[2, ], control=ctrl)
-    expect_true(is.na(coef(fm)[2]) && is.null(fm$gradient))
+    expect_true(is.finite(coef(fm)[2]) && is.null(fm$gradient))
 
     ## Not testing arguments:
     ctrl <- dodControl(test.args=FALSE)
@@ -199,7 +199,8 @@ test_that("Control settings work as intended", {
     data2 <- data
     data2[, 2] <- 0
 
-    fit <- dod(data2[1, ], data2[2, ], control=ctrl, statistic="Wilcoxon")
+    expect_warning(fit <- dod(data2[1, ], data2[2, ], control=ctrl, statistic="Wilcoxon"),
+                   "Covariance unavailable at a parameter boundary")
     direct <- wilcox.test(rep.int(1:4, data2[2, ]), rep.int(1:4, data2[1, ]),
                           alternative="greater")
     expect_equal(fit$p.value, direct$p.value)

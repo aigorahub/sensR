@@ -40,9 +40,6 @@ dod <-
     logLik <- fit$logLik
     d.prime <- fit$d.prime
     ## Compute standard errors:
-    if(d.prime < 0.01 && ctrl$get.vcov && ctrl$do.warn) {
-        warning("d.prime < 0.01: standard errors are unavailable")
-    }
     std.err <- rep(NA_real_, nlev)
     if(!is.null(fit$vcov) && all(is.finite(fit$vcov)))
         std.err <- sqrt(diag(fit$vcov))
@@ -106,9 +103,7 @@ dod <-
             ## Pearson equivalent of LR test:
             freq <- par2prob_dod_internal(fit$tau, d.prime) * rowSums(.data)
             freq0 <- par2prob_dod_internal(fit0$tau, d.prime0) * rowSums(.data)
-            difference <- freq - freq0
-            nonzero <- difference != 0
-            X2 <- sum(difference[nonzero]^2 / freq0[nonzero])
+            X2 <- dod_pearson(freq, freq0)
             direction <- sign(d.prime - d.prime0)
             res$stat.value <- if(direction == 0) 0 else unname(direction * sqrt(X2))
             res$p.value <- unname(normPval(res$stat.value, alternative=alt))
@@ -117,6 +112,12 @@ dod <-
     ## Return:
     class(res) <- "dod"
     res
+}
+
+dod_pearson <- function(freq, freq0) {
+    difference <- freq - freq0
+    nonzero <- difference != 0
+    sum(difference[nonzero]^2 / freq0[nonzero])
 }
 
 dod_fit <-
@@ -216,35 +217,54 @@ dod_fit <-
         increments <- res$optRes$par
         par <- decode(increments)
         res$optRes$par <- setNames(par, par.names)
-        ## Convergence tests:
-        if(all(increments > 1e-2) && control$get.grad){
-            g <- raw.gradient(par)
-            res$gradient <- setNames(g, par.names)
-            if(!all(is.finite(g)) && control$do.warn) {
-                warning("Cannot assess convergence: non-finite gradient")
+        ## Assess stationarity in the coordinates used by the optimizer.
+        margin <- increments - limits
+        active <- margin <= 64 * .Machine$double.eps * pmax(1, abs(increments))
+        if(control$get.grad) {
+            res$gradient <- setNames(raw.gradient(par), par.names)
+            g <- increment.gradient(increments)
+            g[active] <- pmin(g[active], 0)
+            if(!all(is.finite(g))) {
+                if(control$do.warn)
+                    warning("Cannot assess convergence: non-finite gradient")
+            } else if(max(abs(g)) > control$grad.tol && control$do.warn) {
+                warning("Estimation failed with max(gradient) = ",
+                        format(max(abs(g)), digits=2), " (grad.tol = ",
+                        format(control$grad.tol, digits=2), ")")
+            }
+        }
+        if(control$get.vcov) {
+            dn <- list(par.names, par.names)
+            res$vcov <- matrix(NA_real_, npar, npar, dimnames=dn)
+            step <- .Machine$double.eps^(1/3) * pmax(1, abs(increments))
+            unidentified <- case != "22" && margin[npar] <= step[npar]
+            if(any(active) || unidentified) {
+                if(control$do.warn)
+                    warning("Covariance unavailable at a parameter boundary")
             } else {
-                if(max(abs(g)) > control$grad.tol && control$do.warn)
-                    warning("Estimation failed with max(gradient) = ",
-                            format(max(abs(g)), digits=2), " (grad.tol = ",
-                            format(control$grad.tol, digits=2), ")")
-                if(control$get.vcov) {
-                    ## Hessian and vcov:
-                    h <- res$vcov <- array(NA_real_, dim=c(npar, npar),
-                                      dimnames=list(par.names, par.names))
-                    h <- try(hessian(objfun, x=par), silent=TRUE)
-                    if(inherits(h, "try-error") || !all(is.finite(h))) {
-                        if(control$do.warn) warning("unable to compute Hessian")
-                    } else {
-                        ch <- try(chol(h), silent=TRUE)
-                        if(inherits(ch, "try-error")) {
-                            if(control$do.warn)
-                                warning("Model is ill-defined and may not have converged")
-                        } else {
-                            res$vcov[] <- chol2inv(ch)
-                        }
-                        dimnames(h) <- list(par.names, par.names)
-                        res$Hessian <- h
-                    }
+                ## Perturb increments without closing a category. The
+                ## cumulative-sum Jacobian puts covariance back on the
+                ## threshold scale reported by the fit.
+                step <- pmin(step, margin / 4)
+                h <- vapply(seq_len(npar), function(i) {
+                    plus <- minus <- increments
+                    plus[i] <- plus[i] + step[i]
+                    minus[i] <- minus[i] - step[i]
+                    (increment.gradient(plus) - increment.gradient(minus)) / (2 * step[i])
+                }, numeric(npar))
+                h <- matrix(h, npar, npar)
+                h <- (h + t(h)) / 2
+                ch <- if(all(is.finite(h))) try(chol(h), silent=TRUE) else NULL
+                if(is.null(ch) || inherits(ch, "try-error")) {
+                    if(control$do.warn)
+                        warning("Covariance unavailable: Hessian is non-finite or not positive definite")
+                } else {
+                    J <- diag(npar)
+                    J[threshold, threshold] <- lower.tri(matrix(0, nt, nt), diag=TRUE)
+                    inverse.J <- solve(J)
+                    res$Hessian <- crossprod(inverse.J, h %*% inverse.J)
+                    dimnames(res$Hessian) <- dn
+                    res$vcov[] <- J %*% chol2inv(ch) %*% t(J)
                 }
             }
         }

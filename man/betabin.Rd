@@ -46,7 +46,9 @@ betabin(data, start = c(.5,.5),
 \details{
 The beta-binomial models are parameterized in terms of mu and gamma,
 where mu corresponds to a probability parameter and gamma measures
-over-dispersion. The model includes the zero-dispersion limit and mean boundary limits.
+over-dispersion. The model includes the zero-dispersion limit and mean
+boundary limits. Dispersion is unidentified at \eqn{\mu = 0} and
+\eqn{\mu = 1}, and is reported as zero at either boundary.
 The parameters of the standard (i.e. corrected = FALSE) beta-binomial
 model refers to the mean (i.e. probability) and dispersion on the scale
 of the observations, i.e. on the scale where we talk of a probability of

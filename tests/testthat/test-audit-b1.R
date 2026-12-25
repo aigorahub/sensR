@@ -6,6 +6,11 @@ test_that("exact binomial tails and rejection cutoffs include equality", {
   expect_equal(findcr(3, alpha = .125, test = "difference"), 3)
   expect_equal(findcr(1, alpha = .05, test = "similarity"), -1)
   expect_equal(findcr(1, alpha = .05, test = "difference"), 2)
+  almost.one <- 1 - .Machine$double.eps
+  expect_equal(findcr(1, almost.one, pd0 = 1, test = "similarity"), 0)
+  expect_true(test.crit(0, 1, p.correct = 1, alpha = almost.one, test = "similarity"))
+  expect_equal(discrimPwr(1, 1, sample.size = 1, alpha = almost.one,
+                          test = "similarity"), 0)
   for (n in c(1, 10, 100)) {
     values <- 0:n
     for (alpha in c(1e-18, .05, .5)) {
@@ -21,7 +26,8 @@ test_that("exact binomial tails and rejection cutoffs include equality", {
 test_that("same-different covariance, likelihood and profile handle boundaries", {
   fit <- samediff(ndiffdiff = 9, ndiffsame = 5, nsamesame = 8, nsamediff = 4,
                   VCOV = FALSE)
-  expect_equal(fit$data, c(8, 5, 4, 9))
+  expect_identical(fit$data, c(nsamesame = 8, ndiffsame = 5,
+                              nsamediff = 4, ndiffdiff = 9))
   expect_equal(coef(fit), coef(samediff(8, 5, 4, 9)))
   expect_true(all(is.na(vcov(fit))))
   expect_equal(llSameDiff(25, 1, 1, 0, 1, 0), 0)
@@ -85,13 +91,18 @@ test_that("comparisons use constrained fits and common contrasts use the remaind
   below <- dprime_compare(c(0, 10, 10), rep(100, 3), prot)
   expect_equal(below$stat.value, 0)
   expect_true(is.finite(dprime_compare(c(0, 100, 60), rep(100, 3), prot)$stat.value))
-  expect_false(is.nan(dprime_compare(rep(100, 3), rep(100, 3), prot,
-                                    statistic = "Wald.p")$stat.value))
+  expect_error(dprime_compare(rep(100, 3), rep(100, 3), prot,
+                              statistic = "Wald.p"), "Boundary cases occured")
+  expect_error(dprime_compare(c(5, 99), c(5, 100), prot[1:2],
+                              statistic = "Wald.p"), "Boundary cases occured")
 
   fit <- dprime_compare(c(55, 68, 80), rep(100, 3), prot)
   likelihood <- posthoc(fit, test = "common", alternative = "less", padj.method = "none")
   wald <- posthoc(fit, test = "common", statistic = "Wald",
                   alternative = "less", padj.method = "none")
+  pooled.gain <- 2 * (sum(dbinom(c(55, 68, 80), 100, c(.55, .74, .74), log = TRUE)) -
+                       sum(dbinom(c(55, 68, 80), 100, 203/300, log = TRUE)))
+  expect_equal(likelihood$posthoc[1, "p-value"], pnorm(-sqrt(pooled.gain)))
   expect_lt(likelihood$posthoc[1, "p-value"], .5)
   expect_gt(likelihood$posthoc[3, "p-value"], .5)
   p <- c(.55, .74)
@@ -104,4 +115,35 @@ test_that("comparisons use constrained fits and common contrasts use the remaind
   expect_warning(result <- dprime_testStat(fit$data, suspect, dprime0 = 1),
                  "fits worse than the null")
   expect_equal(result$stat.value, 0)
+})
+
+
+test_that("posthoc likelihood and Wald contrasts use the selected constrained fits", {
+  fit <- dprime_compare(c(10, 10), c(100, 100), rep("twoAFC", 2))
+  for (fixed in list("zero", 0)) {
+    expect_equal(posthoc(fit, test = fixed, padj.method = "none")$posthoc[["p-value"]],
+                 c(1, 1))
+    expect_equal(posthoc(fit, test = fixed, statistic = "Wald")$posthoc[["p-value"]],
+                 c(1, 1))
+  }
+  d0 <- .5
+  null <- pnorm(d0 / sqrt(2))
+  root <- -sqrt(2 * (dbinom(10, 100, .5, log = TRUE) - dbinom(10, 100, null, log = TRUE)))
+  expect_equal(posthoc(fit, test = d0, alternative = "less", padj.method = "none")$
+                 posthoc[["p-value"]], rep(pnorm(root), 2))
+  expect_true(all(is.na(posthoc(fit, test = d0, statistic = "Wald")$posthoc[["p-value"]])))
+
+  data <- c(60, 70, 100)
+  for (stat in c("likelihood", "Wald")) {
+    pair <- dprime_compare(data[1:2], rep(100, 2), rep("twoAFC", 2))
+    all <- dprime_compare(data, rep(100, 3), rep("twoAFC", 3))
+    base <- function(fit) posthoc(fit, test = "base", statistic = stat,
+                                  padj.method = "none")$posthoc[["p-value"]]
+    expect_equal(base(all)[1L], base(pair))
+    if(stat == "Wald") expect_true(is.na(base(all)[2L]))
+  }
+  perfect <- dprime_compare(rep(100, 2), rep(100, 2), rep("twoAFC", 2))
+  expect_equal(posthoc(perfect)$posthoc[["Estimate"]], 0)
+  expect_equal(posthoc(perfect)$posthoc[["p-value"]], 1)
+  expect_true(is.na(posthoc(perfect, statistic = "Wald")$posthoc[["p-value"]]))
 })
