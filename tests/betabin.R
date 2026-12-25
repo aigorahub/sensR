@@ -19,10 +19,10 @@ bbc
 
 sb <- summary(betabin(X, corr = TRUE, method = "twoAFC"))
 b <- as.vector(coef(sb)[, 1])
-b.expected <- c(0, 1, .5, 0, 0)
+b.expected <- c(0, 0, .5, 0, 0)
 stopifnot(isTRUE(
     all.equal(b, b.expected, tol=1e-4)
-    ))
+    ), sb$LR.OD == 0)
 
 ## summary(betabin(X, corr = FALSE, pGuess = 1/3,
 ##                 method = "alpha-beta"))

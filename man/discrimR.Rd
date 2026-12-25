@@ -80,6 +80,8 @@ discrimR(formula, data, weights, cluster, start, subset, na.action,
     discriminator (ie. the probability mass for delta > 0 in the random
     effects distribution)}
   \item{fitted}{Fitted values}
+  \item{residuals.pearson}{Pearson residuals, returned when
+    \code{ranef = TRUE}.}
   \item{Y}{The scaled response vector on which optimization is performed.}
   \item{call}{the matched call}
 }

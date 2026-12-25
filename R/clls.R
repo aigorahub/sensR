@@ -59,9 +59,9 @@ clls <-
     m$scale <- ~1 ## No model for the scale is assumed
   method <- match.arg(method)
   pfun <- switch(method, logistic = plogis, probit = pnorm,
-                 cloglog = pgumbel, cauchit = pcauchy)
+                 cloglog = function(x) pgumbel(-x, lower.tail = FALSE), cauchit = pcauchy)
   dfun <- switch(method, logistic = dlogis, probit = dnorm,
-                 cloglog = dgumbel, cauchit = dcauchy)
+                 cloglog = function(x) dgumbel(-x), cauchit = dcauchy)
   if (is.matrix(eval.parent(m$data)))
     m$data <- as.data.frame(data)
   m$start <- m$Hess <- m$model <- m$... <- m$method <- NULL
@@ -142,7 +142,7 @@ clls <-
       pc <- ncol(x)
     }
     spacing <- logit((1:q)/(q+1)) # just a guess
-    if(method != "logit") spacing <- spacing/1.7
+    if(method != "logistic") spacing <- spacing/1.7
     thetas <- -coefs[1] + spacing - spacing[q1]
     start <- c(coefs[-1], thetas, rep(0, ncol(z)))
   } else if(length(start) == pc + q + k) {
@@ -162,19 +162,18 @@ clls <-
   deviance <- fit$value
   niter <- c(f.evals = fit$counts[1], g.evals = fit$counts[2])
   names(theta) <- paste(lev[-length(lev)], lev[-1], sep = "|")
+  log.Sigma <- Moffset
   if(k > 0) {
     names(sigma) <- colnames(z)
     names(tau) <- colnames(z)
-    Sigma <- exp(drop(z %*% tau))
+    log.Sigma <- log.Sigma + drop(z %*% tau)
   }
-  else
-    Sigma <- 1
-  if (pc > 0) {
+  Sigma <- exp(log.Sigma)
+  eta <- moffset
+  if(pc > 0) {
     names(beta) <- colnames(x)
-    eta <- drop(x %*% beta)
+    eta <- eta + drop(x %*% beta)
   }
-  else
-    eta <- rep(0, n)
   cumpr <- matrix(pfun((matrix(theta, n, q, byrow = TRUE) - eta)/Sigma), ,
                   ncol = q)
   fitted <- t(apply(cumpr, 1, function(x) diff(c(0, x, 1))))
@@ -381,7 +380,9 @@ pgumbel <- function(q, loc = 0, scale = 1, lower.tail = TRUE)
 
 dgumbel <- function (x, loc = 0, scale = 1, log = FALSE)
 {
-    d <- log(1/scale) - x - exp(-x)
+    z <- (x - loc) / scale
+  d <- -log(scale) - z - exp(-z)
+  d[which(!is.finite(z) & !is.na(z))] <- -Inf
     if (!log) exp(d) else d
 }
 

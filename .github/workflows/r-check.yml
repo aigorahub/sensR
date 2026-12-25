@@ -1,0 +1,33 @@
+name: R CMD check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+      - name: Build and check
+        run: |
+          R CMD build --no-build-vignettes .
+          R CMD check --as-cran --no-manual --ignore-vignettes sensR_*.tar.gz
+          grep -Fx 'Status: OK' sensR.Rcheck/00check.log
+      - name: Run vignette code
+        run: |
+          R CMD INSTALL sensR_*.tar.gz
+          cd vignettes
+          for vignette in *.Rnw; do
+            Rscript --vanilla -e 'utils::Stangle(commandArgs(TRUE)[1L], quiet = TRUE)' "$vignette"
+            Rscript --vanilla "${vignette%.Rnw}.R"
+          done

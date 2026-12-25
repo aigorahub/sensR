@@ -29,52 +29,18 @@
 ## }
 
 duotrio <- function() {
-  duotrio <- binomial()
-  duotrio$link <- "Link for the duo-trio test"
-  duotrio$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 20
-    eta[eta <= 0] <- 0.5
-    eta[eta >= 20] <- 1
-    if(sum(ok)) {
-      eta.ok <- eta[ok]
-      pnorm.eta.2 <- pnorm(eta.ok * sqrt(1/2))
-      pnorm.eta.6 <- pnorm(eta.ok * sqrt(1/6))
-      eta[ok] <-
-        1 - pnorm.eta.2 - pnorm.eta.6 + 2 * pnorm.eta.2 * pnorm.eta.6
-    }
-    pmin(pmax(eta, 0.5), 1) ## restrict to [0.5, 1] - just to be sure
+  probability <- function(d) {
+    a <- normal_survival(d / sqrt(2))
+    b <- normal_survival(d / sqrt(6))
+    1 - (a + b - 2*a*b)
   }
-  duotrio$mu.eta <- function(eta) {
-    ok <- eta > 0 ## no upper limit
-    eta[!ok] <- 0
-    if(sum(ok)) {
-      eta.ok <- eta[ok]
-      sqrt.2 <- sqrt(1/2)
-      sqrt.6 <- sqrt(1/6)
-      eta.2 <- eta.ok * sqrt.2
-      eta.6 <- eta.ok * sqrt.6
-      A <- dnorm(eta.2) * sqrt.2
-      B <- dnorm(eta.6) * sqrt.6
-      C <- dnorm(eta.2)
-      D <- pnorm(eta.6) * sqrt.2
-      E <- pnorm(eta.2)
-      eta[ok] <- -A - B + 2 * (C * D + E * B)
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
+  slope <- function(d) {
+    a <- d / sqrt(2)
+    b <- d / sqrt(6)
+    dnorm(a)/sqrt(2) * (pnorm(b) - normal_survival(b)) +
+      dnorm(b)/sqrt(6) * (pnorm(a) - normal_survival(a))
   }
-  duotrio$linkfun <- function(mu) {
-    eps <- 1e-10
-    ok <- mu > 0.5 & mu < 1 - eps
-    mu[mu <= 0.5] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      duotriog <- function(d, p) duotrio$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu) {
-        uniroot(f=duotriog, interval=c(0, 16), p=mu)$root })
-    }
-    pmax(mu, 0) ## delta cannot be negative
-  }
-  duotrio
+  sensory_link("Link for the duo-trio test", 1/2, probability, slope)
 }
 
 ## `threeAFC` <-
@@ -115,47 +81,16 @@ duotrio <- function() {
 ##   threeAFC
 ## }
 
-threeAFC <- function ()
-{
-  threeAFC <- binomial()
-  threeAFC$link <- "Link for the 3-AFC test"
-  threeAFC$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 9
-    eta[eta <= 0] <- 1/3
-    eta[eta >= 9] <- 1
-    if(sum(ok)) {
-      threeAFCg <- function(x, d) dnorm(x - d) * pnorm(x)^2
-      eta[ok] <- sapply(eta[ok], function(eta) {
-        integrate(threeAFCg, -Inf, Inf, d = eta)$value })
-    }
-    pmin(pmax(eta, 1/3), 1) ## restrict to [1/3, 1] - just to be sure
+threeAFC <- function () {
+  probability <- function(d) {
+    if(d >= 24) return(1)
+    1 - normal_integral(function(z) {
+      q <- normal_survival(z + d/2)
+      dnorm(z - d/2) * q * (2 - q)
+    })
   }
-  threeAFC$mu.eta <- function(eta) {
-    ok <- eta > 0 & eta < 9
-    eta[eta <= 0] <- 0
-    eta[eta >= 9] <- 0
-### Note: integration is not reliable for eta > 9
-    if(sum(ok)) {
-      threeAFCgd <- function(x, d)
-        (x - d) * dnorm(x - d) * pnorm(x)^2
-      eta[ok] <- sapply(eta[ok], function(eta) {
-        integrate(threeAFCgd, -Inf, Inf, d = eta)$value })
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
-  }
-  threeAFC$linkfun <- function(mu) {
-    eps <- 1e-8
-    ok <- mu > 1/3 & mu < 1 - eps
-    mu[mu <= 1/3] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      threeAFCg2 <- function(d, p) threeAFC$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu)
-                       uniroot(threeAFCg2, c(0, 9), p = mu)$root)
-    }
-    pmax(mu, 0)
-  }
-  threeAFC
+  slope <- function(d) exp(-d^2/4) * pnorm(d/sqrt(6)) / sqrt(pi)
+  sensory_link("Link for the 3-AFC test", 1/3, probability, slope, 1/(2*sqrt(pi)))
 }
 
 ## `triangle` <-
@@ -198,98 +133,30 @@ threeAFC <- function ()
 ##   triangle
 ## }
 
-triangle <- function()
-{
-  triangle <- binomial()
-  triangle$link <- "Link for the triangle test"
-  triangle$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 20
-    eta[eta <= 0] <- 1/3
-    eta[eta >= 20] <- 1
-    if(sum(ok))
-      eta[ok] <-
-        pf(q=3, df1=1, df2=1, ncp=eta[ok]^2*2/3, lower.tail=FALSE)
-    pmin(pmax(eta, 1/3), 1) ## restrict to [1/3, 1] - just to be sure
+triangle <- function() {
+  slope <- function(d) {
+    sqrt(2/3) * dnorm(d/sqrt(6)) *
+      (pnorm(d/sqrt(2)) - pnorm(-d/sqrt(2)))
   }
-  triangle$mu.eta <- function(eta) {
-    ok <- eta > 0 & eta < 20
-    eta[eta <= 0] <- 0
-    eta[eta >= 20] <- 0
-    if(sum(ok)) {
-      d <- eta[ok]
-      eta[ok] <- sqrt(2/3) * dnorm(d/sqrt(6)) *
-        (pnorm(d/sqrt(2)) - pnorm(-d/sqrt(2)))
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
+  probability <- function(d) {
+    if(d >= 24) return(1)
+    1 - normal_integral(slope, lower = d)
   }
-  triangle$linkfun <- function(mu) {
-    eps <- 1e-8
-    ok <- mu > 1/3 & mu < 1 - eps
-    mu[mu <= 1/3] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      triangleg2 <- function(d, p) triangle$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu)
-                       uniroot(triangleg2, c(0, 15), p = mu)$root)
-    }
-    mu
-  }
-  triangle
+  sensory_link("Link for the triangle test", 1/3, probability, slope)
 }
 
-tetrad <- function()
-{
-  tetrad <- binomial()
-  tetrad$link <- "Link for the unspecified tetrad test"
-  tetrad$linkinv <- function(eta) {
-    eps <- 1e-8
-    ok <- eta > eps & eta < 9
-    eta[eta <= eps] <- 1/3
-    eta[eta >= 9] <- 1
-    ## TetradsLinkinv <- function(eta) {
-    ## ok <- eta > -9 & eta < 9
-    ## eta[eta <= 0] <- 1/3
-    ## eta[eta >= 9] <- 1
-    if(sum(ok)) {
-      tetrads.fun <- function(z, delta)
-        dnorm(z) * (2 * pnorm(z) * pnorm(z - delta) -
-                    pnorm(z - delta)^2)
-      eta[ok] <- sapply(eta[ok], function(eta) {
-        1 - 2*integrate(tetrads.fun, -Inf, Inf, delta=eta)$value })
-    }
-    pmin(pmax(eta, 1/3), 1) ## restrict to [1/3, 1] - just to be sure
+tetrad <- function() {
+  probability <- function(d) {
+    if(d >= 24) return(1)
+    1 - 2 * normal_integral(function(z) {
+      lo <- pnorm(z - d/2)
+      dnorm(z + d/2) * lo * (2 * pnorm(z + d/2) - lo)
+    })
   }
-  tetrad$mu.eta <- function(eta) {
-    eps <- 1e-8
-    ok <- eta > eps & eta < 9
-    eta[eta <= eps] <- 0
-    eta[eta >= 9] <- 0
-     if(sum(ok)) {
-      Linkinv <- function(eta) {
-        tetrads.fun <- function(z, delta)
-          dnorm(z) * (2 * pnorm(z) * pnorm(z - delta) -
-                      pnorm(z - delta)^2)
-        sapply(eta, function(eta) {
-          1 - 2*integrate(tetrads.fun, -Inf, Inf, delta=eta)$value })
-      }
-      eta[ok] <- sapply(eta[ok], function(eta) grad(Linkinv, eta))
-### FIXME: Could probably do the integration by hand here.
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
+  slope <- function(d) {
+    2 * exp(-d^2/4) / sqrt(pi) * (pnorm(d/sqrt(6)) - pnorm(-d/sqrt(6)))
   }
-  tetrad$linkfun <- function(mu) {
-    eps <- 1e-8 ## What is the right eps here?
-    ok <- mu > 1/3 & mu < 1 - eps
-    mu[mu <= 1/3] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      tetrads <- function(d, p) tetrad$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu)
-                       uniroot(tetrads, c(0, 9), p = mu)$root)
-    }
-    pmax(mu, 0)
-  }
-  tetrad
+  sensory_link("Link for the unspecified tetrad test", 1/3, probability, slope)
 }
 
 ## twoAFC <- function() {
@@ -342,130 +209,141 @@ twoAFC <- function() {
   twoAFC
 }
 
-hexad <- function()
-{
-  hexad <- binomial()
-  hexad$link <- "Link for the hexad test"
-  hexad$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 5.368
-    eta[eta <= 0] <- 1/10
-    eta[eta >= 5.368] <- 1
-    if(sum(ok))
-      eta[ok] <-
-      sapply(eta[ok], function(x) {
-          x^c(0:7) %*% c(0.0977646147, 0.0319804414, 0.0656128284, 0.1454153496,
-                         -0.0994639381, 0.0246960778, -0.0027806267,
-                         0.0001198169)
-      })
-    pmin(pmax(eta, 1/10), 1) ## restrict to [1/10, 1] - just to be sure
-  }
-  hexad$mu.eta <- function(eta) {
-    ok <- eta > 0 & eta < 5.368
-    eta[eta <= 0] <- 0
-    eta[eta >= 5.368] <- 0
-    if(sum(ok)) {
-      d <- eta[ok]
-      eta[ok] <- sapply(d, function(x) {
-          x^c(0:6) %*% c(0.0319804414, 0.1312256568, 0.4362460488,
-                         -0.3978557524, 0.1234803890, -0.0166837602,
-                         0.0008387183)
-      })
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
-  }
-  hexad$linkfun <- function(mu) {
-      eps <- 1e-8
-      ok <- mu > 1/10 & mu < 1 - eps
-      mu[mu <= 1/10] <- 0
-      mu[mu >= 1 - eps] <- Inf
-      if(sum(ok)) {
-          hexadg2 <- function(d, p) hexad$linkinv(d) - p
-          mu[ok] <- sapply(mu[ok], function(mu)
-                           uniroot(hexadg2, c(0, 5.368), p = mu)$root)
-      }
-      mu
-  }
-  hexad
-}
 
-twofive <- function()
-{
-  twofive <- binomial()
-  twofive$link <- "Link for the Two-Out-of-Five test"
-  twofive$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 9.28
-    eta[eta <= 0] <- 1/10
-    eta[eta >= 9.28] <- 1
-    if(sum(ok))
-      eta[ok] <-
-      sapply( eta[ok], function(x) x^c(0:9) %*% c(0.0988496065454, 0.0146108899965, 0.0708075379445,
-                                              0.0568876949069, -0.0424936635277, 0.0114595626175,
-                                              -0.0016573180506, 0.0001372413489, -0.0000061598395, 0.0000001166556) )
-    pmin(pmax(eta, 1/10), 1) ## restrict to [1/10, 1] - just to be sure
+## Monotone, nonnegative Thurstonian links with a finite inverse for
+## every representable probability strictly between chance and one.
+sensory_link <- function(label, guess, probability, slope, right.slope = 0) {
+  link <- binomial()
+  link$link <- label
+  link$linkinv <- function(eta) {
+    ok <- which(is.finite(eta) & eta > 0)
+    value <- eta
+    value[which(eta <= 0)] <- guess
+    value[which(eta == Inf)] <- 1
+    value[ok] <- pmin(1, pmax(guess, vapply(eta[ok], probability, numeric(1))))
+    value
   }
-  twofive$mu.eta <- function(eta) {
-    ok <- eta > 0 & eta < 9.28
-    eta[eta <= 0] <- 0
-    eta[eta >= 9.28] <- 0
-    if(sum(ok)) {
-      d <- eta[ok]
-      eta[ok] <- sapply( d, function(x) x^c(0:8) %*% c(0.01461089000, 0.14161507589, 0.17066308472, -0.16997465411,
-                                                       0.05729781309, -0.00994390830, 0.00096068944, -0.00004927872, 0.00000104990) )
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
+  link$mu.eta <- function(eta) {
+    ok <- which(is.finite(eta) & eta > 0)
+    value <- eta
+    value[which(eta < 0 | eta == Inf)] <- 0
+    value[which(eta == 0)] <- right.slope
+    value[ok] <- pmax(0, vapply(eta[ok], slope, numeric(1)))
+    value
   }
-  twofive$linkfun <- function(mu) {
-    eps <- 1e-8
-    ok <- mu > 1/10 & mu < 1 - eps
-    mu[mu <= 1/10] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      twofiveg2 <- function(d, p) twofive$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu)
-        uniroot(twofiveg2, c(0, 9.28), p = mu)$root)
-    }
+  link$linkfun <- function(mu) {
+    ok <- which(mu > guess & mu < 1)
+    mu[which(mu <= guess)] <- 0
+    mu[which(mu >= 1)] <- Inf
+    mu[ok] <- vapply(mu[ok], function(p) {
+      target <- function(d) link$linkinv(d) - p
+      uniroot(target, c(0, 24), tol = 1e-11, extendInt = "upX")$root
+    }, numeric(1))
     mu
   }
-  twofive
+  link
 }
 
-twofiveF <- function()
-{
-  twofiveF <- binomial()
-  twofiveF$link <- "Link for the Two-Out-of-Five with forgiveness test"
-  twofiveF$linkinv <- function(eta) {
-    ok <- eta > 0 & eta < 4.333
-    eta[eta <= 0] <- 2/5
-    eta[eta >= 4.333] <- 1
-    if(sum(ok))
-      eta[ok] <-
-      sapply( eta[ok], function(x) x^c(0:10) %*% c(0.399966014, 0.001859461, 0.194649607, 0.021530254, -0.053426287, 0.004419745,
-                        0.007685677, -0.003152163, 0.000550084, -0.000047046, 0.000001618) )
-    pmin(pmax(eta, 2/5), 1) ## restrict to [2/5, 1] - just to be sure
-  }
-  twofiveF$mu.eta <- function(eta) {
-    ok <- eta > 0 & eta < 4.333
-    eta[eta <= 0] <- 0
-    eta[eta >= 4.333] <- 0
-    if(sum(ok)) {
-      d <- eta[ok]
-      eta[ok] <- sapply( d, function(x) x^c(0:9) %*% c(0.001859461, 0.389299214, 0.064590762, -0.213705148, 0.022098725,
-                                0.046114062, -0.022065141, 0.004400672, -0.000423414, 0.000016180) )
-    }
-    pmax(eta, 0) ## gradient cannot be negative.
-  }
-  twofiveF$linkfun <- function(mu) {
-    eps <- 1e-8
-    ok <- mu > 2/5 & mu < 1 - eps
-    mu[mu <= 2/5] <- 0
-    mu[mu >= 1 - eps] <- Inf
-    if(sum(ok)) {
-      twofiveFg2 <- function(d, p) twofiveF$linkinv(d) - p
-      mu[ok] <- sapply(mu[ok], function(mu)
-        uniroot(twofiveFg2, c(0, 4.333), p = mu)$root)
-    }
-    mu
-  }
-  twofiveF
+normal_integral <- function(integrand, lower = -Inf, upper = Inf) {
+  integrate(integrand, lower, upper, rel.tol = 1e-10, abs.tol = 1e-12)$value
 }
+
+normal_survival <- function(x) pnorm(x, lower.tail = FALSE)
+
+hexad <- function() {
+  probability <- function(d) {
+    if(d >= 24) return(1)
+    ## Compute the omitted upper-order-statistic probability before
+    ## subtracting from one so the small tail remains accurate.
+    tail <- normal_integral(function(z) {
+      x <- z - d/2
+      q <- normal_survival(x + d)
+      dnorm(x) * normal_survival(x)^2 * q * (3 - q*(3 - q))
+    })
+    reversed <- normal_integral(function(z) {
+      x <- z + d/2
+      dnorm(x) * normal_survival(x)^2 * pnorm(x - d)^3
+    })
+    1 - 3 * (tail - reversed)
+  }
+  slope <- function(d) {
+    if(d >= 24) return(0)
+    normal_integral(function(z) {
+      a <- pnorm(z + d/2) * normal_survival(z - d/2)
+      b <- pnorm(z - d/2) * normal_survival(z + d/2)
+      9 * dnorm(z + d/2) * dnorm(z - d/2) * (a - b) * (a + b)
+    })
+  }
+  sensory_link("Link for the hexad test", 1/10, probability, slope)
+}
+
+## Product quadrature for Ennis's two eligible gaps. The normal rule
+## integrates the middle observation, and the Legendre rule integrates
+## the competing gap. Truncating the gap beyond the separation plus
+## fourteen excludes only Gaussian tails.
+twofive_grid <- local({
+  rule <- function(n, offdiag) {
+    matrix <- matrix(0, n, n)
+    i <- seq_len(n - 1L)
+    matrix[cbind(i, i + 1L)] <- offdiag
+    nodes <- eigen(matrix + t(matrix), symmetric = TRUE)
+    list(points = nodes$values, weights = nodes$vectors[1L, ]^2)
+  }
+  normal <- rule(64L, sqrt(seq_len(63L)))
+  i <- seq_len(47L)
+  legendre <- rule(48L, i / sqrt(4 * i^2 - 1))
+  m <- rep(normal$points, times = length(legendre$points))
+  t <- rep((legendre$points + 1)/2, each = length(normal$points))
+  w <- as.vector(outer(normal$weights, legendre$weights))
+  list(m = m, t = t, w = w)
+})
+
+twofive_probability <- function(d, forgiving) {
+  if(d == 0) return(if(forgiving) 2/5 else 1/10)
+  if(abs(d) >= 32) return(1)
+  grid <- twofive_grid
+  t.max <- max(24, abs(d) + 14)
+  lower <- grid$m - t.max * grid$t
+  upper <- grid$m + t.max * grid$t
+  f <- dnorm(upper)
+  S <- normal_survival(upper)
+  F <- pnorm(lower)
+  omitted <- function(shift) {
+    f.minus <- dnorm(upper - shift)
+    f.plus <- dnorm(upper + shift)
+    S.minus <- normal_survival(upper - shift)
+    S.plus <- normal_survival(upper + shift)
+    F.minus <- pnorm(lower - shift)
+    F.plus <- pnorm(lower + shift)
+    ## Select a mixed outer pair, summing over the two possible
+    ## populations for the middle observation of the opposite triple.
+    mixed <- (f.plus * S.plus * F.plus +
+              (f.minus * S + f * S.minus) * F.minus) * F
+    failure <- 12 * mixed
+    if(!forgiving) {
+      majority <- f.minus * S.minus * F^2 +
+                  (f * S.plus + f.plus * S) * F.plus^2
+      failure <- failure + 6 * majority
+    }
+    sum(grid$w * failure) * t.max
+  }
+  1 - omitted(d) - omitted(-d)
+}
+
+twofive_link <- function(forgiving) {
+  probability <- function(d) twofive_probability(d, forgiving)
+  slope <- function(d) {
+    ## The unclamped probability is even in d. A centered five-point
+    ## rule therefore also works for positive d close to the origin.
+    h <- 1e-4
+    (probability(d - 2*h) - 8 * probability(d - h) +
+     8 * probability(d + h) - probability(d + 2*h))/(12*h)
+  }
+  label <- if(forgiving) "Link for the Two-Out-of-Five with forgiveness test"
+           else "Link for the Two-Out-of-Five test"
+  sensory_link(label, if(forgiving) 2/5 else 1/10, probability, slope)
+}
+
+twofive <- function() twofive_link(FALSE)
+twofiveF <- function() twofive_link(TRUE)
 

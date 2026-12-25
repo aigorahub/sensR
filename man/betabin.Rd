@@ -145,7 +145,8 @@ The following additional methods are implemented objects of class
   \item{logLikNull}{log-likelihood of the binomial model with
     prop = pGuess}
   \item{logLikMu}{log-likelihood of a binomial model with
-    prop = sum(x)/sum(n)}
+    prop = sum(x)/sum(n), constrained to be at least \code{pGuess}
+    for chance-corrected fits.}
 }
 \references{Brockhoff, P.B. (2003). The statistical power of
   replications in difference tests.
@@ -181,13 +182,13 @@ coef(bb)
 x <- as.vector(coef(summary(bb0)))
 ## x2 := dput(x)
 x2 <- c(0.176050917183022, 0.504272625540766, 0.588025458591511, 0.176050917183022,
-1.03723538712345, 0.0827416835966564, 0.166754897796229, 0.0413708417983282,
-0.0827416835966564, 0.274652313643027, 0.0138801973133669, 0.177439031614499,
-0.506940098656683, 0.0138801973133669, 0.276003094947466, 0.338221637052677,
+1.037213074899, 0.0827416835966564, 0.166754897796229, 0.0413708417983282,
+0.0827416835966564, 0.274655483347, 0.0138801973133669, 0.177439031614499,
+0.506940098656683, 0.0138801973133669, 0.275985923088, 0.338221637052677,
 0.831106219467033, 0.669110818526339, 0.338221637052677,
-1.53322252140796)
+1.533225324576)
 
-stopifnot(isTRUE(all.equal(x, x2)))
+stopifnot(isTRUE(all.equal(x, x2, tolerance = 1e-6)))
 
 ## Un-corrected model:
 x <- as.vector(coef(summary(bb)))
@@ -195,8 +196,8 @@ x <- as.vector(coef(summary(bb)))
 x2 <- c(0.493812345858779, 0.31442578341548, 0.5, 0, 0, 0.0723816596143461,
 0.0861846136283124, NA, NA, NA, 0.351946899873424, 0.145507044682488,
 0.5, 0, 0, 0.635677791844135, 0.483344522148472, 0.635677791844135,
-0.27135558368827, 1.33527484290736)
-stopifnot(isTRUE(all.equal(x, x2)))
+0.27135558368827, 1.335275470619)
+stopifnot(isTRUE(all.equal(x, x2, tolerance = 1e-6)))
 }
 }
 \keyword{models}

@@ -27,7 +27,7 @@ d.prime   0.9539         NA
 Use profile and confint methods to get confidence interval
 
 Significance test:
- Likelihood root statistic = 2.287737 p-value = 0.022153 
+ Likelihood root statistic = 2.287462 p-value = 0.022169 
  Alternative hypothesis: d-prime is different from 0 
 > twoAC(c(5, 0, 15), stat = "Wald")
 Results for the 2-AC protocol with data c(5, 0, 15):
@@ -180,7 +180,7 @@ Significance test:
  Likelihood root statistic = -2.632769 p-value = 0.0084692 
  Alternative hypothesis: d-prime is different from 0 
 > logLik(fit1)
-[1] 0
+'log Lik.' 0 (df=2)
 > pr1 <- profile(fit1, range = c(-5, 2))
 > plot(pr1)
 > confint(pr1)
@@ -200,7 +200,7 @@ Significance test:
  Likelihood root statistic = 0 p-value = 1 
  Alternative hypothesis: d-prime is different from 0 
 > logLik(fit2)
-[1] 0
+'log Lik.' 0 (df=2)
 > pr2 <- try(profile(fit2, range = c(-5, 5)), silent = TRUE)
 > stopifnot(inherits(pr2, "try-error"))
 > 
@@ -218,7 +218,7 @@ Significance test:
  Likelihood root statistic = 2.632769 p-value = 0.0084692 
  Alternative hypothesis: d-prime is different from 0 
 > logLik(fit3)
-[1] 0
+'log Lik.' 0 (df=2)
 > pr3 <- profile(fit3, range = c(-5, 5))
 > plot(pr3)
 > confint(pr3)
@@ -238,7 +238,7 @@ Significance test:
  Likelihood root statistic = -2.632769 p-value = 0.0084692 
  Alternative hypothesis: d-prime is different from 0 
 > logLik(fit4)
-[1] -6.182654
+'log Lik.' -6.182654 (df=2)
 > pr4 <- profile(fit4, range = c(-5, 5))
 > plot(pr4)
 > confint(pr4)
