@@ -125,14 +125,20 @@ y <- c(y1, y2, y3)
 yres <- c(0.88466478871626, 0.921092040377824, 0.306809762270984)
 stopifnot(isTRUE(all.equal(y, yres)))
 
-# Check examples from Bi (2001):
-p1 <- 0.35
-stopifnot(
-  all.equal(psyinv(p1, method="duotrio", double=TRUE), 1.06082607037307),
-  all.equal(d.primePwr(dp, sample.size = 100, method="duotrio", 
-                       double=TRUE, stat="normal"), 0.726811262989353),
-  all.equal(d.primePwr(dp, sample.size = 100, method="duotrio", 
-           double=TRUE, stat="exact"), 0.697083711530984))
+# Check the example from Bi (2001) using the binomial model.
+p0 <- .25
+p1 <- .35
+q <- pnorm(dp / sqrt(c(2, 6)))
+stopifnot(abs((prod(q) + prod(1 - q))^2 - p1) < 1e-10)
+
+lambda <- (qnorm(.95)*sqrt(100*p0*(1-p0)) + 100*(p0-p1)) /
+    sqrt(100*p1*(1-p1))
+normal.power <- d.primePwr(dp, sample.size = 100, method = "duotrio",
+                          double = TRUE, stat = "normal")
+exact.power <- d.primePwr(dp, sample.size = 100, method = "duotrio",
+                         double = TRUE, stat = "exact")
+stopifnot(abs(normal.power - pnorm(lambda, lower.tail = FALSE)) < 1e-10,
+          abs(exact.power - pbinom(32, 100, p1, lower.tail = FALSE)) < 1e-10)
 }
 
 }
