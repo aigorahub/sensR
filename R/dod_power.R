@@ -84,8 +84,8 @@ dodPwr_internal <-
     power <- mean(pvals < alpha, na.rm=TRUE)
     n <- sum(!is.na(pvals))
     se.power <-
-        if(!is.finite(power) || power == 1 || power == 0) NA_real_
-        else sqrt(power * (1 - power) / sqrt(n))
+        if(n == 0L) NA_real_
+        else sqrt(power * (1 - power) / n)
     attr(power, "se(power)") <- se.power
     attr(power, "n.used") <- n
     power

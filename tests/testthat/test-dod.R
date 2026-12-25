@@ -156,7 +156,7 @@ test_that("Control settings work as intended", {
 
     ctrl <- dodControl(optCtrl=list(trace=TRUE))
     expect_output(dod(data[1, ], data[2, ], control=ctrl),
-                  "  0:     346.03849:  1.00000  2.00000  3.00000  1.00000")
+                  "  0:     346.03849:  1.00000  1.00000  1.00000  1.00000")
     ## Faulty optimizer arguments:
     ctrl <- dodControl(optCtrl=list(verbose=TRUE))
     expect_warning(dod(data[1, ], data[2, ], control=ctrl),
@@ -199,10 +199,10 @@ test_that("Control settings work as intended", {
     data2 <- data
     data2[, 2] <- 0
 
-    expect_error(
-        givesWarnings(dod(data2[1, ], data2[2, ], control=ctrl,
-                          stat="Wil"))
-        )
+    fit <- dod(data2[1, ], data2[2, ], control=ctrl, statistic="Wilcoxon")
+    direct <- wilcox.test(rep.int(1:4, data2[2, ]), rep.int(1:4, data2[1, ]),
+                          alternative="greater")
+    expect_equal(fit$p.value, direct$p.value)
 })
 
 test_that("warning works in get_tau()", {

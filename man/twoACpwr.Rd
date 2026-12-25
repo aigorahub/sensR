@@ -25,7 +25,7 @@ twoACpwr(tau, d.prime, size, d.prime0 = 0, alpha = 0.05, tol = 1e-5,
   \item{alpha}{the size of the test}
   \item{tol}{specifies the precision with which power should be
     computed, e.g., \code{1e-4} cause power to be computed correctly to
-    three significant digits. Lower values of \code{tau} gives higher
+    three significant digits. Lower values of \code{tol} give higher
     precision, but also longer computation times.}
   \item{return.dist}{should the p-value distribution be returned rather
     than the power be computed?}
@@ -78,14 +78,14 @@ twoACpwr(tau, d.prime, size, d.prime0 = 0, alpha = 0.05, tol = 1e-5,
 \value{
   A \code{data.frame} with one line and the following entries
   \item{power}{the computed power}
-  \item{actual.alpha}{the actual size of the test (different from the
-    nominal alpha given as argument due to the discreteness of the
-    observations). }
+  \item{actual.alpha}{the probability of rejection under
+    \code{d.prime0} and the specified \code{tau}, summed over the full
+    null distribution. It can differ from the nominal \code{alpha}.}
   \item{samples}{the number of possible outcomes for this \code{size}}
-  \item{discarded}{the number of outcomes for which the p-value is not
-    computed. This number is zero if \code{tol = 0}}
-  \item{kept}{the number of outcomes for which the p-value is computed
-    in. This number equals \code{samples} if \code{tol = 0}}
+  \item{discarded}{the number of outcomes omitted from the power sum
+    under \code{tol}. This number is zero when \code{tol = 0}.}
+  \item{kept}{the number of outcomes retained for calculating power.
+    This number equals \code{samples} when \code{tol = 0}.}
   \item{p}{the probability vector of the multinomial distribution
     implied by the values of \code{tau} and \code{d.prime}.}
 }

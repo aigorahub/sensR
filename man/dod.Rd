@@ -56,6 +56,13 @@ dod(same, diff, d.prime0 = 0, conf.level = 0.95,
   estimate is zero (or numerically close) and it will be reported as
   \code{NA} in this case.
 
+  The Pearson statistic compares fitted counts under the alternative
+  and null models. With two response categories it coincides with the
+  observed-count Pearson statistic. With three or more categories it
+  is a fitted-model divergence with one degree of freedom under the
+  usual interior conditions. At \code{d.prime0 = 0}, use the likelihood
+  statistic because the null value is on the boundary.
+
   The \code{"Wald"} statistic is *NOT* recommended for practical
   use---it is only included here for completeness and to allow
   comparisons with other software etc.
