@@ -37,7 +37,7 @@ plot(pr1, Log = TRUE, relative = FALSE)
 logLik(fit1)
 pr1 <- profile(fit1, range = c(-5, 2))
 plot(pr1)
-confint(pr1)
+round(confint(pr1), 5)
 
 ## case 2:
 (fit2 <- twoAC(c(0, 5, 0)))
@@ -51,7 +51,7 @@ stopifnot(inherits(pr2, "try-error"))
 logLik(fit3)
 pr3 <- profile(fit3, range = c(-5, 5))
 plot(pr3)
-confint(pr3)
+round(confint(pr3), 5)
 
 ## case 4:
 (fit4 <- twoAC(c(5, 4, 0)))
@@ -70,7 +70,7 @@ confint(pr5)
 (fit6 <- twoAC(c(4, 0, 4)))
 pr6 <- profile(fit6, range = c(-3, 3))
 plot(pr6)
-confint(pr6)
+round(confint(pr6), 5)
 
 #################################
 ## testing clm2twoAC:

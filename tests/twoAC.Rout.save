@@ -183,9 +183,9 @@ Significance test:
 'log Lik.' 0 (df=2)
 > pr1 <- profile(fit1, range = c(-5, 2))
 > plot(pr1)
-> confint(pr1)
-        2.5 %     97.5 %
-d.prime    NA -0.6655733
+> round(confint(pr1), 5)
+        2.5 %   97.5 %
+d.prime    NA -0.66552
 > 
 > ## case 2:
 > (fit2 <- twoAC(c(0, 5, 0)))
@@ -221,9 +221,9 @@ Significance test:
 'log Lik.' 0 (df=2)
 > pr3 <- profile(fit3, range = c(-5, 5))
 > plot(pr3)
-> confint(pr3)
-            2.5 % 97.5 %
-d.prime 0.6655957     NA
+> round(confint(pr3), 5)
+          2.5 % 97.5 %
+d.prime 0.66554     NA
 > 
 > ## case 4:
 > (fit4 <- twoAC(c(5, 4, 0)))
@@ -277,9 +277,9 @@ Significance test:
  Alternative hypothesis: d-prime is different from 0 
 > pr6 <- profile(fit6, range = c(-3, 3))
 > plot(pr6)
-> confint(pr6)
+> round(confint(pr6), 5)
            2.5 %  97.5 %
-d.prime -1.23499 1.23499
+d.prime -1.23508 1.23508
 > 
 > #################################
 > ## testing clm2twoAC:

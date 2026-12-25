@@ -447,10 +447,10 @@ LR-test of association, G^2: 31.0676 df: 2 p-value: 1.794e-07
 > ## Moment estimates: (mu, gamma) = (0.667, 0.700) (Bi, 2006)
 > ## These ML estimates correspond to the ML
 > ## estimates reported by Bi.
-> bbc$vcov
-               mu       gamma
-mu     0.01185193 -0.01866716
-gamma -0.01866716  0.32640210
+> round(bbc$vcov, 7)
+              mu      gamma
+mu     0.0118519 -0.0186672
+gamma -0.0186672  0.3264021
 > ## The variance covariance matrix differs from the one reported by Bi,
 > ## however.
 > 

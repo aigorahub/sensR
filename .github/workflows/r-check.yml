@@ -12,6 +12,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      _R_CHECK_CRAN_INCOMING_: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-r@v2

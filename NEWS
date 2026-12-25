@@ -1,3 +1,5 @@
+This file documents changes to sensR since version 1.0.0.
+
 Version 1.5-5 (2026-12-24)
 
 - Use exact order-statistic links for hexad and both two-out-of-five
@@ -7,9 +9,6 @@ Version 1.5-5 (2026-12-24)
   null rejection probability for 2-AC power.
 - Restore the point mass in discrimR and fix degree-of-difference
   likelihoods, thresholds, and Monte Carlo standard errors.
-
-This file documents updates and changes in package sensR since version
-1.0.0
 
 Oct. 9. 2009:
 

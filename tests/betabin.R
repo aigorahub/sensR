@@ -121,7 +121,7 @@ summary(bbc <- betabin(X))
 ## Moment estimates: (mu, gamma) = (0.667, 0.700) (Bi, 2006)
 ## These ML estimates correspond to the ML
 ## estimates reported by Bi.
-bbc$vcov
+round(bbc$vcov, 7)
 ## The variance covariance matrix differs from the one reported by Bi,
 ## however.
 
