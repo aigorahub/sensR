@@ -99,10 +99,10 @@ d-prime  1.00001    0.25990 0.32052 1.48223
 log-likelihood:  -41.7087 
 LR-test of over-dispersion, G^2: 36.4922 df: 1 p-value: 1.533e-09 
 LR-test of association, G^2: 57.4545 df: 2 p-value: 3.341e-13 
-> vcov(bb)
-                 mu         gamma
-mu     0.0052391047 -0.0003882818
-gamma -0.0003882818  0.0074277876
+> round(vcov(bb), 6)
+             mu     gamma
+mu     0.005239 -0.000388
+gamma -0.000388  0.007428
 > logLik(bb)
 'log Lik.' -41.70868 (df=2)
 > AIC(bb)

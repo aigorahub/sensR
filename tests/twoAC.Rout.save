@@ -27,7 +27,7 @@ d.prime   0.9539         NA
 Use profile and confint methods to get confidence interval
 
 Significance test:
- Likelihood root statistic = 2.287462 p-value = 0.022169 
+ Likelihood root statistic = 2.287462 p-value = 0.022169
  Alternative hypothesis: d-prime is different from 0 
 > twoAC(c(5, 0, 15), stat = "Wald")
 Results for the 2-AC protocol with data c(5, 0, 15):

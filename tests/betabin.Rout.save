@@ -212,21 +212,21 @@ d-prime  1.48359    0.39747 0.48125 2.24572
 log-likelihood:  -18.4368 
 LR-test of over-dispersion, G^2: 0.3207 df: 1 p-value: 0.5712 
 LR-test of association, G^2: 5.9743 df: 2 p-value: 0.05043 
-> summary(betabin(X6, cor = 0, method = "triangle"))
+> print(summary(betabin(X6, cor = 0, method = "triangle")), digits = 3)
 
 Beta-binomial model for the triangle protocol
 with 95 percent confidence intervals
 
-        Estimate Std. Error    Lower    Upper
-mu      0.497210   0.083268 0.334008 0.660413
-gamma   0.108483   0.136412 0.000000 0.375846
-pc      0.497210   0.083268 0.334008 0.660413
-pd      0.245815   0.124902 0.001011 0.490620
-d-prime 1.451606   0.438221 0.085683 2.288050
+        Estimate Std. Error   Lower   Upper
+mu       0.49721    0.08327 0.33401 0.66041
+gamma    0.10848    0.13641 0.00000 0.37585
+pc       0.49721    0.08327 0.33401 0.66041
+pd       0.24582    0.12490 0.00101 0.49062
+d-prime  1.45161    0.43822 0.08568 2.28805
 
-log-likelihood:  -18.2111 
-LR-test of over-dispersion, G^2: 0.7722 df: 1 p-value: 0.3795 
-LR-test of association, G^2: 6.4258 df: 2 p-value: 0.04024 
+log-likelihood:  -18.211
+LR-test of over-dispersion, G^2: 0.772 df: 1 p-value: 0.38
+LR-test of association, G^2: 6.426 df: 2 p-value: 0.0402
 > ## summary(betabin(X6, pGuess=1/3, method = "a"))
 > ## summary(betabin(X6, cor = 0, pGuess=1/3, method = "a"))
 > ## Correspond to the estimates in Brockhoff(2003)
@@ -264,21 +264,21 @@ d-prime  1.48275    0.46852 0.00000 2.38712
 log-likelihood:  -19.2089 
 LR-test of over-dispersion, G^2: 2.6999 df: 1 p-value: 0.1004 
 LR-test of association, G^2: 8.3535 df: 2 p-value: 0.01535 
-> summary(betabin(X7, cor = 0, method = "triangle"))
+> print(summary(betabin(X7, cor = 0, method = "triangle")), digits = 2)
 
 Beta-binomial model for the triangle protocol
 with 95 percent confidence intervals
 
-        Estimate Std. Error   Lower   Upper
-mu       0.50000    0.09363 0.31649 0.68351
-gamma    0.22821    0.15687 0.00000 0.53567
-pc       0.50000    0.09363 0.33333 0.68351
-pd       0.25000    0.14045 0.00000 0.52527
-d-prime  1.46626    0.49109 0.00000 2.41246
+        Estimate Std. Error Lower Upper
+mu         0.500      0.094 0.316 0.684
+gamma      0.228      0.157 0.000 0.536
+pc         0.500      0.094 0.333 0.684
+pd         0.250      0.140 0.000 0.525
+d-prime    1.466      0.491 0.000 2.412
 
-log-likelihood:  -19.1032 
-LR-test of over-dispersion, G^2: 2.9113 df: 1 p-value: 0.08796 
-LR-test of association, G^2: 8.5649 df: 2 p-value: 0.01381 
+log-likelihood:  -19.1
+LR-test of over-dispersion, G^2: 2.91 df: 1 p-value: 0.088
+LR-test of association, G^2: 8.56 df: 2 p-value: 0.014
 > ## summary(betabin(X7, pGuess=1/3, method = "a"))
 > ## summary(betabin(X7, cor = 0, pGuess=1/3, method = "a"))
 > ## The uncorrected estimates correspond to those in Brockhoff(2003),
@@ -372,21 +372,21 @@ d-prime  1.61928    0.47788 0.37696 2.57721
 log-likelihood:  -20.0974 
 LR-test of over-dispersion, G^2: 8.09 df: 1 p-value: 0.004451 
 LR-test of association, G^2: 13.7436 df: 2 p-value: 0.001037 
-> summary(betabin(X9, cor = 0, method = "triangle"))
+> print(summary(betabin(X9, cor = 0, method = "triangle")), digits = 3)
 
 Beta-binomial model for the triangle protocol
 with 95 percent confidence intervals
 
-        Estimate Std. Error  Lower  Upper
-mu        0.5000     0.1096 0.2851 0.7149
-gamma     0.4457     0.1624 0.1274 0.7639
-pc        0.5000     0.1096 0.3333 0.7149
-pd        0.2500     0.1645 0.0000 0.5723
-d-prime   1.4663     0.5751 0.0000 2.5882
+        Estimate Std. Error Lower Upper
+mu         0.500      0.110 0.285 0.715
+gamma      0.446      0.162 0.127 0.764
+pc         0.500      0.110 0.333 0.715
+pd         0.250      0.164 0.000 0.572
+d-prime    1.466      0.575 0.000 2.588
 
-log-likelihood:  -19.0721 
-LR-test of over-dispersion, G^2: 10.1406 df: 1 p-value: 0.00145 
-LR-test of association, G^2: 15.7942 df: 2 p-value: 0.0003718 
+log-likelihood:  -19.072
+LR-test of over-dispersion, G^2: 10.141 df: 1 p-value: 0.00145
+LR-test of association, G^2: 15.794 df: 2 p-value: 0.000372
 > ## summary(betabin(X9, pGuess=1/3, method = "a"))
 > ## summary(betabin(X9, cor = 0, pGuess=1/3, method = "a"))
 > ## The uncorrected estimates correspond to those in Brockhoff(2003),
