@@ -46,7 +46,7 @@ test_that("clls complementary log-log uses the supplied offsets", {
                      location, scale)
   data <- data[sample.int(n), ]
   fit <- suppressWarnings(clls(y ~ offset(location), ~ offset(scale), data = data,
-                               method = "cloglog"))
+                               method = "cloglog", Hess = TRUE))
   cdf <- function(threshold) -expm1(-exp((threshold - data$location)/exp(data$scale)))
   expect_equal(unname(fit$fitted.values), cbind(cdf(fit$theta[1]),
       cdf(fit$theta[2]) - cdf(fit$theta[1]), 1 - cdf(fit$theta[2])))
@@ -54,6 +54,14 @@ test_that("clls complementary log-log uses the supplied offsets", {
   expect_equal(fit$fitted.case, cases)
   expect_identical(fit$fitted, fit$fitted.case)
   expect_equal(-2*sum(log(fit$fitted.case)), fit$deviance)
+  objective <- function(theta) {
+    first <- cdf(theta[1L])
+    second <- cdf(theta[2L])
+    probabilities <- cbind(first, second - first, 1 - second)
+    -sum(log(probabilities[cbind(seq_len(n), as.integer(data$y))]))
+  }
+  information <- numDeriv::hessian(objective, fit$theta)
+  expect_equal(unname(vcov(fit)), solve(information), tolerance = 1e-5)
   expect_equal(clls_cloglog_interval(-50, -Inf) / exp(-50), 1)
   expect_equal(clls_cloglog_interval(-49, -50) / (exp(-49) - exp(-50)), 1)
   expect_equal(clls_cloglog_interval(Inf, 4) / exp(-exp(4)), 1)
@@ -109,4 +117,24 @@ test_that("chance-level large clusters remain finite and aggregate split rows", 
   expect_error(fit(invalid), "non-negative counts")
   expect_error(discrimR(x ~ 1, data, cluster = id, method = "twoAFC"),
                "proportion in")
+})
+
+
+test_that("discrimR recovers from failed trial integrals and accepts logical responses", {
+  set.seed(107)
+  d <- pmax(0, rnorm(40, 1, 1))
+  x <- rbinom(40, 30, pnorm(d / sqrt(2)))
+  id <- seq_along(x)
+  counts <- data.frame(x, fail = 30 - x, id)
+  fit <- discrimR(cbind(x, fail) ~ 1, counts, cluster = id,
+                  method = "twoAFC", hess = TRUE)
+  expect_equal(fit$convergence, 0)
+  expect_true(all(is.finite(c(fit$fpar, fit$rpar, fit$se, fit$lli))))
+  expect_equal(fit$deviance, -2 * sum(fit$lli))
+
+  responses <- data.frame(id = rep(id, each = 30),
+    correct = rep(seq_len(30), length(id)) <= rep(x, each = 30))
+  logical.fit <- discrimR(correct ~ 1, responses, cluster = id, method = "twoAFC")
+  expect_equal(logical.fit[c("fpar", "rpar", "deviance", "lli")],
+               fit[c("fpar", "rpar", "deviance", "lli")])
 })

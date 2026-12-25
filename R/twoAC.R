@@ -17,8 +17,7 @@ twoAC <-
 ### disallow negative d-primes for discrimination (estimates, CIs,
 ### tests)?
 
-### data - numeric vector of length 3 with non-negative entries.
-###        Courced to integer.
+### data - numeric vector of length 3 with non-negative whole counts.
 ### d.prime0 - numeric scalar
 ### conf.level - numeric scalar between 0 and 1.
 {
@@ -27,17 +26,21 @@ twoAC <-
   alt <- match.arg(alternative)
 
   ## Initial argument consistency testing:
-  if(!is.numeric(data) || any(!is.finite(data)) || !isTRUE(all.equal(round(data), data)))
+  if(!is.numeric(data))
     stop("non-integer numbers not allowed in 'data'")
   if(length(data) != 3L)
     stop("'data' argument should be of length 3")
-  if(any(data < 0) || sum(data) == 0)
+  data <- as.numeric(data)
+  counts <- round(data)
+  if(any(!is.finite(data)) || any(abs(data - counts) > 1e-8))
+    stop("non-integer numbers not allowed in 'data'")
+  if(any(data < 0) || sum(counts) == 0)
     stop("'data' must contain non-negative counts and at least one response")
+  data <- counts
   stopifnot(is.numeric(conf.level) && length(conf.level) == 1 &&
             conf.level > 0 && conf.level < 1)
   stopifnot(is.numeric(d.prime0) && length(d.prime0) == 1)
 
-  data <- as.integer(round(data))
   ## Get ML estimates, vcov, logLik:
   res <- estimate.2AC(data = data, vcov = TRUE, warn = FALSE)
   d.prime <- res$coefficients[2,1]
@@ -477,13 +480,13 @@ LRtest.2AC <-
   ## because of speed.
 
   if(d.prime0 == 0) {
-    left <- data[, 1L]
-    right <- data[, 3L]
+    left <- as.numeric(data[, 1L])
+    right <- as.numeric(data[, 3L])
     outer <- left + right
     gain <- function(count) {
       positive <- count > 0
       result <- numeric(length(count))
-      result[positive] <- count[positive] * log(2 * count[positive] / outer[positive])
+      result[positive] <- count[positive] * log(2 * (count[positive] / outer[positive]))
       result
     }
     lroot <- sign(right - left) * sqrt(2 * pmax(0, gain(left) + gain(right)))

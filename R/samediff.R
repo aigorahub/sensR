@@ -175,17 +175,20 @@ I22 <- function(tau, d, sd, dd) { ## 22-element of Fisher I-matrix
 }
 
 llSameDiff <- function(tau, delta, ss, ds, sd, dd, verbose = FALSE) {
-  if(any(c(tau, delta) <= 0)) return(-Inf)
-  d <- delta
+  valid <- !is.na(tau) & tau > 0 & !is.na(delta) & delta > 0
+  threshold <- ifelse(valid, tau, NA_real_)
+  d <- ifelse(valid, delta, NA_real_)
   sqrt.2 <- sqrt(2)
-  Pss <- 2 * pnorm(tau/sqrt.2) - 1
+  Pss <- 2 * pnorm(threshold/sqrt.2) - 1
   Pds <- 1 - Pss
-  Psd <- pnorm((tau - d)/sqrt.2) - pnorm((-tau - d)/sqrt.2)
+  Psd <- pnorm((threshold - d)/sqrt.2) - pnorm((-threshold - d)/sqrt.2)
   Pdd <- 1 - Psd
-  da <- c(ss, ds, sd, dd)
-  pDa <- c(Pss, Pds, Psd, Pdd)
-  observed <- da > 0
-  ll <- sum(da[observed] * log(pDa[observed]))
+  counts <- c(ss, ds, sd, dd)
+  probabilities <- list(Pss, Pds, Psd, Pdd)
+  ll <- numeric(length(valid))
+  for(i in which(counts > 0))
+    ll <- ll + counts[i] * log(probabilities[[i]])
+  ll[!valid] <- -Inf
   if(verbose)
     cat(ll, tau, delta, Pss, Pds, Psd, Pdd, "\n")
   ll

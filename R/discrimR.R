@@ -24,6 +24,7 @@ discrimR <-
   wt <- model.weights(m)
   if(is.null(wt)) wt <- rep(1, nrow(X))
   Y <- model.response(m)
+  if(is.logical(Y)) storage.mode(Y) <- "double"
   if(!is.numeric(Y) || any(!is.finite(Y) | Y < 0))
     stop("response must contain finite non-negative counts or proportions")
   if(NCOL(Y) == 2L) {
@@ -54,7 +55,7 @@ discrimR <-
   atom.likelihood <- vapply(seq_len(nclusters), function(i)
     likelihood(p0, i), numeric(1))
 
-  components <- function(parameters, moment = FALSE) {
+  components <- function(parameters, moment = FALSE, trial = FALSE) {
     mu <- parameters[1L]
     sigma <- exp(parameters[2L])
     if(!is.finite(sigma) || sigma <= 0)
@@ -73,16 +74,19 @@ discrimR <-
       middle <- min(12, max(lower, (peak[i] - mu) / sigma))
       integral <- function(a, b) {
         if(a == b) return(0)
-        integrate(integrand, a, b, rel.tol = 1e-8, abs.tol = 0)$value
+        integrate.interval <- function()
+          integrate(integrand, a, b, rel.tol = 1e-8, abs.tol = 0)$value
+        if(trial) tryCatch(integrate.interval(), error = function(e) NA_real_)
+        else integrate.interval()
       }
       integral(lower, middle) + integral(middle, 12)
     }, numeric(1))
     list(h = continuous,
          f = continuous + atom.likelihood * pnorm(cutoff))
   }
-  deviance <- function(parameters) {
-    mass <- components(parameters)$f
-    if(all(mass > 0)) -2 * sum(log(mass)) else Inf
+  deviance <- function(parameters, trial = FALSE) {
+    mass <- components(parameters, trial = trial)$f
+    if(all(is.finite(mass) & mass > 0)) -2 * sum(log(mass)) else Inf
   }
   if(missing(start)) {
     p <- sum(wt * Y) / sum(wt)
@@ -91,11 +95,16 @@ discrimR <-
   }
   if(length(start) != 2L || any(!is.finite(start)) || start[2L] <= 0)
     stop("'start' must contain a location and a positive standard deviation")
-  fit <- optim(c(start[1L], log(start[2L])), fn = deviance, method = "BFGS",
-               hessian = hess, ...)
+  fit <- optim(c(start[1L], log(start[2L])), fn = function(par) deviance(par, trial = TRUE),
+               method = "BFGS", ...)
   mass <- components(fit$par)
   sigma <- exp(fit$par[2L])
-  se <- if(hess) sqrt(diag(2 * solve(fit$hessian))) else NULL
+  se <- NULL
+  if(hess) {
+    control <- list(...)$control
+    curvature <- stats::optimHess(fit$par, deviance, control = control)
+    se <- sqrt(diag(2 * solve(curvature)))
+  }
   posterior.discriminator <- if(zi) mass$h / mass$f else NULL
   fitted <- pearson <- effects <- NULL
   if(ranef) {

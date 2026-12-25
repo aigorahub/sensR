@@ -18,7 +18,7 @@ clls <-
     pr <- interval.prob((ctheta[y + 1] - eta)/esigma,
                         (ctheta[y] - eta)/esigma)
     if (all(pr > 0))
-      -2*sum(wt * log(pr))
+      -sum(wt * log(pr))
     else Inf
   }
   gmin <- function(beta) {
@@ -162,7 +162,7 @@ clls <-
   theta <- fit$par[pc + 1:q]
   tau <- fit$par[pc + q + seq_len(k)]
   sigma <- exp(tau)
-  deviance <- fit$value
+  deviance <- 2 * fit$value
   niter <- c(f.evals = fit$counts[1], g.evals = fit$counts[2])
   names(theta) <- paste(lev[-length(lev)], lev[-1], sep = "|")
   log.Sigma <- Moffset

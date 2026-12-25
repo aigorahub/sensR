@@ -136,3 +136,14 @@ test_that("DOD Wald power keeps converged boundary fits and reports unusable dra
   expect_equal(attr(out, "n.used"), 0L)
   expect_true(is.na(out))
 })
+
+
+test_that("2-AC accepts roundoff and keeps large whole counts on the double scale", {
+  expect_error(twoAC(rep(1e8 + .25, 3)), "non-integer")
+  expect_no_warning(large <- twoAC(c(1100000000L, 0L, 1100000000L)))
+  expect_type(large$data, "double")
+  expect_equal(large$stat.value, 0)
+  expect_equal(large$p.value, 1)
+  expect_equal(twoAC(c(7, .1 * 30, 10))$data, c(7, 3, 10))
+  expect_equal(twoAC(table(factor(rep(1:3, c(7, 3, 10)))))$data, c(7, 3, 10))
+})

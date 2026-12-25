@@ -310,7 +310,8 @@ dprime_compareStat <-
   if(stat == "Pearson") {
     pExp <- sapply(prot, function(x) psyfun(dExp, method = x))
     E <- n * c(pExp, 1 - pExp)
-    X <- sum( (O - E)^2 / E)
+    nonzero <- O != E
+    X <- sum((O[nonzero] - E[nonzero])^2 / E[nonzero])
   }
   if(stat == "Wald.p") {
     pExp <- sapply(prot, function(x) psyfun(dExp, method = x))

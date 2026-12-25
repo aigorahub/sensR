@@ -147,3 +147,30 @@ test_that("posthoc likelihood and Wald contrasts use the selected constrained fi
   expect_equal(posthoc(perfect)$posthoc[["p-value"]], 1)
   expect_true(is.na(posthoc(perfect, statistic = "Wald")$posthoc[["p-value"]]))
 })
+
+
+test_that("same-different contours retain a likelihood value at each grid point", {
+  tau <- c(0, .7, 1.5)
+  delta <- c(-1, .4, 2)
+  ll <- function(t, d) llSameDiff(t, d, ss = 8, ds = 5, sd = 0, dd = 9)
+  grid <- outer(tau, delta, ll)
+  expect_equal(grid, outer(tau, delta, Vectorize(ll)))
+  expect_true(all(grid[1, ] == -Inf) && all(grid[, 1] == -Inf))
+  draw <- function() {
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    contour(samediff(8, 5, 4, 9))
+  }
+  expect_no_warning(draw())
+})
+
+test_that("Pearson comparisons ignore cells with zero observed and expected counts", {
+  small <- dprime_compare(c(10, 10), c(10, 10), rep("twoAFC", 2),
+                                statistic = "Pearson")
+  perfect <- dprime_compare(rep(100, 3), rep(100, 3), rep("twoAFC", 3),
+                            statistic = "Pearson")
+  expect_equal(small$stat.value, 0)
+  expect_equal(small$p.value, 1)
+  expect_equal(perfect$stat.value, 0)
+  expect_equal(perfect$p.value, 1)
+})
