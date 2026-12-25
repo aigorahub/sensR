@@ -483,13 +483,25 @@ LRtest.2AC <-
     left <- as.numeric(data[, 1L])
     right <- as.numeric(data[, 3L])
     outer <- left + right
+    observed <- outer > 0
+    t <- numeric(length(outer))
+    t[observed] <- (right[observed] - left[observed]) / outer[observed]
+    near <- observed & abs(t) < 1e-3
+    far <- observed & !near
+    LR <- numeric(length(outer))
+    ## Expand (1 + t) log(1 + t) + (1 - t) log(1 - t) near zero
+    ## so large opposing likelihood terms do not cancel.
+    t2 <- t[near]^2
+    LR[near] <- outer[near] * t2 *
+      (1 + t2 * (1/6 + t2 * (1/15 + t2 * (1/28 + t2 / 45))))
     gain <- function(count) {
       positive <- count > 0
       result <- numeric(length(count))
-      result[positive] <- count[positive] * log(2 * (count[positive] / outer[positive]))
+      result[positive] <- count[positive] * log(2 * (count[positive] / outer[far][positive]))
       result
     }
-    lroot <- sign(right - left) * sqrt(2 * pmax(0, gain(left) + gain(right)))
+    LR[far] <- 2 * pmax(0, gain(left[far]) + gain(right[far]))
+    lroot <- sign(t) * sqrt(LR)
     return(cbind(p.value = normPval(lroot, alternative), lroot = lroot))
   }
 

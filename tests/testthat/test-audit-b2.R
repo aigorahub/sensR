@@ -147,3 +147,11 @@ test_that("2-AC accepts roundoff and keeps large whole counts on the double scal
   expect_equal(twoAC(c(7, .1 * 30, 10))$data, c(7, 3, 10))
   expect_equal(twoAC(table(factor(rep(1:3, c(7, 3, 10)))))$data, c(7, 3, 10))
 })
+
+
+test_that("2-AC likelihood roots preserve small differences between large counts", {
+  near <- twoAC(c(1.1e9, 0, 1.1e9 + 1))
+  expect_equal(near$stat.value, 0.0000213201, tolerance = 1e-5)
+  expect_equal(twoAC(c(1e15, 0, 1e15 + 86e6))$p.value, 0.054478, tolerance = 1e-5)
+  expect_equal(twoAC(c(1.1e9 + 1, 0, 1.1e9))$stat.value, -near$stat.value)
+})
